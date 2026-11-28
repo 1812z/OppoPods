@@ -1,13 +1,10 @@
-package moe.chenxy.oppopods.utils
+package moe.chenxy.oppopods.artwork
 
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import moe.chenxy.oppopods.R
-import moe.chenxy.oppopods.config.PodImagePrefs
-import moe.chenxy.oppopods.config.PodImageResource
-import moe.chenxy.oppopods.config.imageUri
 
 object PodImageLoader {
     private const val MODULE_PACKAGE = "moe.chenxy.oppopods"
@@ -19,7 +16,7 @@ object PodImageLoader {
         resource: PodImageResource,
         fallbackResId: Int,
     ): Bitmap? {
-        val earphone = runCatching { PodImagePrefs.findOrLatest(prefs, address) }.getOrNull()
+        val earphone = runCatching { PodImagePrefs.find(prefs, address) }.getOrNull()
         val custom = runCatching {
             earphone?.imageUri(resource)?.let { uri -> decodeUri(context, uri) }
         }.getOrNull()
@@ -42,7 +39,7 @@ object PodImageLoader {
         customFallbackResource: PodImageResource,
         fallbackResId: Int,
     ): Bitmap? {
-        val earphone = runCatching { PodImagePrefs.findOrLatest(prefs, address) }.getOrNull()
+        val earphone = runCatching { PodImagePrefs.find(prefs, address) }.getOrNull()
         val custom = runCatching {
             earphone?.imageUri(resource)?.let { uri -> decodeUri(context, uri) }
                 ?: earphone?.imageUri(customFallbackResource)?.let { uri -> decodeUri(context, uri) }

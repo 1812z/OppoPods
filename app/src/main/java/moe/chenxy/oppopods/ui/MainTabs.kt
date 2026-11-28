@@ -2,23 +2,18 @@ package moe.chenxy.oppopods.ui
 
 import android.bluetooth.BluetoothDevice
 import android.content.res.Configuration
-import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,14 +25,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.libxposed.service.XposedService
 import moe.chenxy.oppopods.R
-import moe.chenxy.oppopods.config.EarphonePref
-import moe.chenxy.oppopods.config.PodImageResource
+import moe.chenxy.oppopods.artwork.EarphonePref
 import moe.chenxy.oppopods.pods.NoiseControlMode
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.ui.dialogs.RestartScope
 import moe.chenxy.oppopods.ui.dialogs.RestartScopeDialog
-import moe.chenxy.oppopods.ui.dialogs.MelodyImageImportDialog
-import moe.chenxy.oppopods.ui.dialogs.PodImageConfigDialog
+import moe.chenxy.oppopods.ui.components.AppearanceScaffold
+import moe.chenxy.oppopods.ui.components.AppearanceTopBar
+import moe.chenxy.oppopods.ui.components.WallpaperSurface
+import moe.chenxy.oppopods.ui.components.capture
 import moe.chenxy.oppopods.ui.pages.EarphonesTabPage
 import moe.chenxy.oppopods.ui.pages.HomePage
 import moe.chenxy.oppopods.ui.pages.SettingsPage
@@ -46,14 +42,12 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.Import
 import top.yukonga.miuix.kmp.icon.extended.Months
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Settings
@@ -64,12 +58,6 @@ internal fun MainTabsScaffold(
     tabs: List<MainTab>,
     selectedTab: MainTab,
     onTabSelected: (MainTab) -> Unit,
-    floatingBottomBar: Boolean,
-    blurBottomBar: Boolean,
-    backdrop: LayerBackdrop?,
-    backgroundColor: Color,
-    overlayBottomBar: Boolean,
-    pageBottomContentPadding: Dp,
     xposedService: XposedService?,
     bluetoothServiceResponsive: Boolean,
     bluetoothEnabled: Boolean,
@@ -94,6 +82,7 @@ internal fun MainTabsScaffold(
     equalizerVisible: Boolean,
     dualDeviceSupported: Boolean,
     onOpenEqualizer: () -> Unit,
+    onOpenMoreFeatures: () -> Unit,
     displayDualDeviceConnection: Boolean,
     onDualDeviceConnectionChange: (Boolean) -> Unit,
     spatialAudioSupported: Boolean,
@@ -115,6 +104,8 @@ internal fun MainTabsScaffold(
     onIslandModeChange: (Int) -> Unit,
     focusNotification: MutableState<Boolean>,
     onFocusNotificationChange: (Boolean) -> Unit,
+    focusNotificationQuickActions: MutableState<Boolean>,
+    onFocusNotificationQuickActionsChange: (Boolean) -> Unit,
     islandShowTimings: MutableState<Set<Int>>,
     onIslandShowTimingsChange: (Set<Int>) -> Unit,
     appLanguage: MutableState<Int>,
@@ -140,8 +131,6 @@ internal fun MainTabsScaffold(
     onRestartScopes: (List<String>) -> Unit,
     onBackToDevicePicker: () -> Unit,
     onOpenSystemHeadsetSettings: () -> Unit,
-    onSavePodImages: (String, String, Map<PodImageResource, Uri?>, Set<PodImageResource>) -> Unit,
-    onSavePodImageBytes: (String, String, Map<PodImageResource, ByteArray>) -> Unit,
 ) {
     val pagerState = rememberPagerState(
         initialPage = selectedTab.ordinal,
@@ -157,8 +146,6 @@ internal fun MainTabsScaffold(
     val currentEarphonePref = earphonePrefs.firstOrNull {
         it.address.equals(connectedDeviceAddress, ignoreCase = true)
     }
-    var showPodImageDialog by remember { mutableStateOf(false) }
-    var showMelodyImportDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedTab) {
         val targetPage = selectedTab.ordinal
@@ -178,29 +165,27 @@ internal fun MainTabsScaffold(
         }
     }
 
+    val appearance = LocalAppearance.current
+    val blur = appearance.glassEnabled && appearance.bottomBarGlass.enabled && isRuntimeShaderSupported()
+    val backdrop = if (blur) rememberLayerBackdrop() else null
+
     Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             MainBottomNavigation(
                 tabs = tabs,
                 selectedTab = tabs.getOrElse(mainPagerState.selectedPage) { selectedTab },
-                floating = floatingBottomBar,
-                blur = blurBottomBar,
                 backdrop = backdrop,
                 onTabClick = {
                     mainPagerState.animateToPage(it.ordinal)
                     onTabSelected(it)
                 },
             )
-        }
+        },
     ) { padding ->
-        val contentPadding = if (overlayBottomBar) PaddingValues(0.dp) else PaddingValues(bottom = padding.calculateBottomPadding())
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(backgroundColor)
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .padding(contentPadding),
-        ) {
+        val pageBottomContentPadding = padding.calculateBottomPadding() + 28.dp
+        WallpaperSurface(Modifier.fillMaxSize().capture(backdrop)) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -241,6 +226,7 @@ internal fun MainTabsScaffold(
                         equalizerVisible = equalizerVisible,
                         dualDeviceSupported = dualDeviceSupported,
                         onOpenEqualizer = onOpenEqualizer,
+                        onOpenMoreFeatures = onOpenMoreFeatures,
                         displayDualDeviceConnection = displayDualDeviceConnection,
                         onDualDeviceConnectionChange = onDualDeviceConnectionChange,
                         spatialAudioSupported = spatialAudioSupported,
@@ -256,8 +242,6 @@ internal fun MainTabsScaffold(
                         onDeviceDisconnect = onDeviceDisconnect,
                         onDismissConnectError = onDismissConnectError,
                         onBackToDevicePicker = onBackToDevicePicker,
-                        onOpenMelodyImport = { showMelodyImportDialog = true },
-                        onOpenPodImageConfig = { showPodImageDialog = true },
                         onOpenSystemHeadsetSettings = onOpenSystemHeadsetSettings,
                     )
 
@@ -271,6 +255,8 @@ internal fun MainTabsScaffold(
                         onIslandModeChange = onIslandModeChange,
                         focusNotification = focusNotification,
                         onFocusNotificationChange = onFocusNotificationChange,
+                        focusNotificationQuickActions = focusNotificationQuickActions,
+                        onFocusNotificationQuickActionsChange = onFocusNotificationQuickActionsChange,
                         islandShowTimings = islandShowTimings,
                         onIslandShowTimingsChange = onIslandShowTimingsChange,
                         appLanguage = appLanguage,
@@ -295,8 +281,6 @@ internal fun MainTabsScaffold(
             if (isLandscapeDetail) {
                 LandscapeDetailActions(
                     onBackToDevicePicker = onBackToDevicePicker,
-                    onOpenMelodyImport = { showMelodyImportDialog = true },
-                    onOpenPodImageConfig = { showPodImageDialog = true },
                     onOpenSystemHeadsetSettings = onOpenSystemHeadsetSettings,
                 )
             }
@@ -307,29 +291,6 @@ internal fun MainTabsScaffold(
             scopes = restartScopeOptions,
             onDismissRequest = { if (!restartingScopes) onDismissRestartScopeDialog() },
             onConfirm = onRestartScopes,
-        )
-
-        PodImageConfigDialog(
-            show = showPodImageDialog,
-            earphones = earphonePrefs,
-            currentAddress = connectedDeviceAddress,
-            currentName = displayTitle,
-            onDismissRequest = { showPodImageDialog = false },
-            onSave = { address, name, images, clearedImages ->
-                onSavePodImages(address, name, images, clearedImages)
-                showPodImageDialog = false
-            },
-        )
-
-        MelodyImageImportDialog(
-            show = showMelodyImportDialog,
-            currentAddress = connectedDeviceAddress,
-            currentName = displayTitle,
-            onDismissRequest = { showMelodyImportDialog = false },
-            onImport = { address, name, images ->
-                onSavePodImageBytes(address, name, images)
-                showMelodyImportDialog = false
-            },
         )
     }
 }
@@ -348,17 +309,17 @@ private fun ModuleTabPage(
     onShowRestartScopeDialog: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
+    AppearanceScaffold(
         topBar = {
-            TopAppBar(
+            AppearanceTopBar(
                 title = stringResource(R.string.app_name),
                 largeTitle = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(onClick = onOpenRfcommDebug) {
+                    GlassIconButton(onClick = onOpenRfcommDebug) {
                         Icon(imageVector = MiuixIcons.Months, contentDescription = "RFCOMM debug")
                     }
-                    IconButton(
+                    GlassIconButton(
                         onClick = {
                             if (!restartingScopes) onShowRestartScopeDialog()
                         }
@@ -406,6 +367,7 @@ private fun EarphonesTabShell(
     equalizerVisible: Boolean,
     dualDeviceSupported: Boolean,
     onOpenEqualizer: () -> Unit,
+    onOpenMoreFeatures: () -> Unit,
     displayDualDeviceConnection: Boolean,
     onDualDeviceConnectionChange: (Boolean) -> Unit,
     spatialAudioSupported: Boolean,
@@ -421,21 +383,19 @@ private fun EarphonesTabShell(
     onDeviceDisconnect: (BluetoothDevice) -> Unit,
     onDismissConnectError: () -> Unit,
     onBackToDevicePicker: () -> Unit,
-    onOpenMelodyImport: () -> Unit,
-    onOpenPodImageConfig: () -> Unit,
     onOpenSystemHeadsetSettings: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
+    AppearanceScaffold(
         topBar = {
             if (!isLandscapeDetail) {
-                TopAppBar(
+                AppearanceTopBar(
                     title = mainTitle.ifEmpty { stringResource(R.string.pod_info) },
                     largeTitle = mainTitle.ifEmpty { stringResource(R.string.pod_info) },
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         if (showEarphoneDetail) {
-                            IconButton(onClick = onBackToDevicePicker) {
+                            GlassIconButton(onClick = onBackToDevicePicker) {
                                 Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
                             }
                         }
@@ -443,8 +403,6 @@ private fun EarphonesTabShell(
                     actions = {
                         if (showEarphoneDetail) {
                             EarphoneDetailActions(
-                                onOpenMelodyImport = onOpenMelodyImport,
-                                onOpenPodImageConfig = onOpenPodImageConfig,
                                 onOpenSystemHeadsetSettings = onOpenSystemHeadsetSettings,
                             )
                         }
@@ -471,6 +429,7 @@ private fun EarphonesTabShell(
             equalizerVisible = equalizerVisible,
             dualDeviceSupported = dualDeviceSupported,
             onOpenEqualizer = onOpenEqualizer,
+            onOpenMoreFeatures = onOpenMoreFeatures,
             displayDualDeviceConnection = displayDualDeviceConnection,
             onDualDeviceConnectionChange = onDualDeviceConnectionChange,
             spatialAudioSupported = spatialAudioSupported,
@@ -502,6 +461,8 @@ private fun SettingsTabPage(
     onIslandModeChange: (Int) -> Unit,
     focusNotification: MutableState<Boolean>,
     onFocusNotificationChange: (Boolean) -> Unit,
+    focusNotificationQuickActions: MutableState<Boolean>,
+    onFocusNotificationQuickActionsChange: (Boolean) -> Unit,
     islandShowTimings: MutableState<Set<Int>>,
     onIslandShowTimingsChange: (Set<Int>) -> Unit,
     appLanguage: MutableState<Int>,
@@ -521,9 +482,9 @@ private fun SettingsTabPage(
     onOpenAbout: () -> Unit,
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    Scaffold(
+    AppearanceScaffold(
         topBar = {
-            TopAppBar(
+            AppearanceTopBar(
                 title = stringResource(R.string.settings),
                 largeTitle = stringResource(R.string.settings),
                 scrollBehavior = scrollBehavior,
@@ -546,6 +507,8 @@ private fun SettingsTabPage(
             onIslandModeChange = onIslandModeChange,
             focusNotification = focusNotification,
             onFocusNotificationChange = onFocusNotificationChange,
+            focusNotificationQuickActions = focusNotificationQuickActions,
+            onFocusNotificationQuickActionsChange = onFocusNotificationQuickActionsChange,
             islandShowTimings = islandShowTimings,
             onIslandShowTimingsChange = onIslandShowTimingsChange,
             appLanguage = appLanguage,
@@ -570,8 +533,6 @@ private fun SettingsTabPage(
 @Composable
 private fun LandscapeDetailActions(
     onBackToDevicePicker: () -> Unit,
-    onOpenMelodyImport: () -> Unit,
-    onOpenPodImageConfig: () -> Unit,
     onOpenSystemHeadsetSettings: () -> Unit,
 ) {
     IconButton(
@@ -583,30 +544,6 @@ private fun LandscapeDetailActions(
         Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
     }
     Box(Modifier.fillMaxSize()) {
-        IconButton(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 104.dp)
-                .zIndex(1f),
-            onClick = onOpenMelodyImport,
-        ) {
-            Icon(
-                imageVector = MiuixIcons.Import,
-                contentDescription = stringResource(R.string.import_melody_images),
-            )
-        }
-        IconButton(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 56.dp)
-                .zIndex(1f),
-            onClick = onOpenPodImageConfig,
-        ) {
-            Icon(
-                imageVector = MiuixIcons.Edit,
-                contentDescription = stringResource(R.string.custom_pod_images),
-            )
-        }
         IconButton(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -624,23 +561,8 @@ private fun LandscapeDetailActions(
 
 @Composable
 private fun EarphoneDetailActions(
-    onOpenMelodyImport: () -> Unit,
-    onOpenPodImageConfig: () -> Unit,
     onOpenSystemHeadsetSettings: () -> Unit,
 ) {
-    IconButton(onClick = onOpenMelodyImport) {
-        Icon(
-            imageVector = MiuixIcons.Import,
-            contentDescription = stringResource(R.string.import_melody_images),
-        )
-    }
-    IconButton(onClick = onOpenPodImageConfig) {
-        Icon(
-            imageVector = MiuixIcons.Edit,
-            modifier = Modifier.size(23.dp),
-            contentDescription = stringResource(R.string.custom_pod_images),
-        )
-    }
     IconButton(onClick = onOpenSystemHeadsetSettings) {
         Icon(
             imageVector = MiuixIcons.Settings,

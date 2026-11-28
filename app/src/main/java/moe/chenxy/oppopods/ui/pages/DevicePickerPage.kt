@@ -48,14 +48,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
 import moe.chenxy.oppopods.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Close
@@ -211,7 +211,7 @@ fun DevicePickerPage(
 
     }
 
-    OverlayDialog(
+    AppearanceDialog(
         title = stringResource(R.string.input_mac_title),
         show = showMacDialog.value,
         onDismissRequest = { showMacDialog.value = false },
@@ -274,7 +274,7 @@ private fun DeviceRow(
     onClick: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
-    Card(
+    AppearanceCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)

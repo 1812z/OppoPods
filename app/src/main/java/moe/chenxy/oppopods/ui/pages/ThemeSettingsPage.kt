@@ -1,77 +1,249 @@
 package moe.chenxy.oppopods.ui.pages
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.R
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import moe.chenxy.oppopods.ui.BottomBarStyle
+import moe.chenxy.oppopods.ui.GlassSettings
+import moe.chenxy.oppopods.ui.LocalAppearance
+import moe.chenxy.oppopods.ui.components.AppearanceAction
+import moe.chenxy.oppopods.ui.components.AppearanceCard
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
+import moe.chenxy.oppopods.ui.components.AppearanceDropdown
+import moe.chenxy.oppopods.ui.components.AppearanceIcon
+import moe.chenxy.oppopods.ui.components.AppearanceItemMargin
+import moe.chenxy.oppopods.ui.components.AppearancePage
+import moe.chenxy.oppopods.ui.components.AppearanceTabs
+import top.yukonga.miuix.kmp.basic.ColorPalette
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Image
+import top.yukonga.miuix.kmp.icon.extended.Layers
+import top.yukonga.miuix.kmp.icon.extended.Sidebar
+import top.yukonga.miuix.kmp.icon.extended.Theme
+import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
-fun ThemeSettingsPage(
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    themeMode: MutableState<Int> = mutableStateOf(0),
-    onThemeModeChange: (Int) -> Unit = {},
-    accentMode: MutableState<Int> = mutableStateOf(0),
-    onAccentModeChange: (Int) -> Unit = {},
-    floatingBottomBar: MutableState<Boolean> = mutableStateOf(false),
-    onFloatingBottomBarChange: (Boolean) -> Unit = {},
-    blurBottomBar: MutableState<Boolean> = mutableStateOf(false),
-    onBlurBottomBarChange: (Boolean) -> Unit = {},
+internal fun ThemeSettingsPage(
+    themeMode: Int,
+    onThemeModeChange: (Int) -> Unit,
+    monetEnabled: Boolean,
+    onMonetChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onOpenBlur: () -> Unit,
+    onOpenWallpaper: () -> Unit,
 ) {
-    val themeOptions = listOf(
-        stringResource(R.string.theme_follow_system),
-        stringResource(R.string.theme_light),
-        stringResource(R.string.theme_dark),
-    )
-    val accentOptions = listOf(
-        stringResource(R.string.color_default),
-        stringResource(R.string.color_monet),
-    )
+    val appearance = LocalAppearance.current
+    var showColorDialog by remember { mutableStateOf(false) }
+    var selectedColor by remember { mutableStateOf(Color(appearance.seedColor)) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 12.dp,
-            start = 12.dp,
-            end = 12.dp,
-        ),
+    AppearancePage(
+        title = stringResource(R.string.theme_title),
+        onBack = onBack,
+        topBarContent = {
+            AppearanceTabs(
+                tabs = listOf(
+                    stringResource(R.string.theme_follow_system),
+                    stringResource(R.string.theme_light),
+                    stringResource(R.string.theme_dark),
+                ),
+                selectedIndex = themeMode.coerceIn(0, 2),
+                onSelect = onThemeModeChange,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        },
+        overlay = {
+            AppearanceDialog(
+                show = showColorDialog,
+                title = stringResource(R.string.theme_color),
+                onDismissRequest = { showColorDialog = false },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ColorPalette(
+                        color = selectedColor,
+                        onColorChanged = { selectedColor = it },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AppearanceButton(
+                            text = stringResource(R.string.cancel),
+                            onClick = { showColorDialog = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppearanceButton(
+                            text = stringResource(R.string.save),
+                            onClick = {
+                                appearance.selectSeedColor(selectedColor.toArgb())
+                                showColorDialog = false
+                            },
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Primary,
+                        )
+                    }
+                }
+            }
+        },
     ) {
         item {
-            Card {
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.theme_title),
-                    items = themeOptions,
-                    selectedIndex = themeMode.value.coerceIn(themeOptions.indices),
-                    onSelectedIndexChange = { onThemeModeChange(it) },
+            AppearanceCard {
+                SwitchPreference(
+                    title = stringResource(R.string.color_monet),
+                    summary = stringResource(R.string.appearance_monet_summary),
+                    startAction = { AppearanceIcon(MiuixIcons.Theme) },
+                    insideMargin = AppearanceItemMargin,
+                    checked = monetEnabled,
+                    onCheckedChange = onMonetChange,
                 )
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.theme_color),
-                    summary = stringResource(R.string.theme_color_summary),
-                    items = accentOptions,
-                    selectedIndex = accentMode.value.coerceIn(accentOptions.indices),
-                    onSelectedIndexChange = { onAccentModeChange(it) },
+                AnimatedVisibility(monetEnabled) {
+                    AppearanceAction(
+                        title = stringResource(R.string.theme_color),
+                        summary = stringResource(R.string.theme_color_summary),
+                        icon = MiuixIcons.Tune,
+                    ) {
+                        selectedColor = Color(appearance.seedColor)
+                        showColorDialog = true
+                    }
+                }
+            }
+        }
+        item {
+            AppearanceCard {
+                AppearanceDropdown(
+                    title = stringResource(R.string.appearance_navigation_style),
+                    items = listOf(
+                        stringResource(R.string.color_default),
+                        stringResource(R.string.appearance_navigation_os3),
+                        stringResource(R.string.appearance_navigation_os4),
+                        stringResource(R.string.appearance_navigation_liquid),
+                    ),
+                    selectedIndex = appearance.bottomBarStyle.ordinal,
+                    startAction = { AppearanceIcon(MiuixIcons.Sidebar) },
+                    insideMargin = AppearanceItemMargin,
+                    onSelectedIndexChange = { appearance.selectBottomBar(BottomBarStyle.entries[it]) },
                 )
                 SwitchPreference(
-                    title = stringResource(R.string.floating_bottom_bar),
-                    summary = stringResource(R.string.floating_bottom_bar_summary),
-                    checked = floatingBottomBar.value,
-                    onCheckedChange = { onFloatingBottomBarChange(it) },
+                    title = stringResource(R.string.appearance_glass),
+                    startAction = { AppearanceIcon(MiuixIcons.Layers) },
+                    insideMargin = AppearanceItemMargin,
+                    checked = appearance.glassEnabled,
+                    onCheckedChange = appearance::setGlassEffects,
                 )
+                AnimatedVisibility(appearance.glassEnabled, enter = expandVertically(), exit = shrinkVertically()) {
+                    AppearanceAction(
+                        title = stringResource(R.string.appearance_blur),
+                        icon = MiuixIcons.Tune,
+                        onClick = onOpenBlur,
+                    )
+                }
+                AppearanceSlider(
+                    title = stringResource(R.string.appearance_back_distance),
+                    summary = stringResource(R.string.appearance_back_distance_summary),
+                    icon = MiuixIcons.Back,
+                    value = appearance.backDistance,
+                    max = 100,
+                    step = 5,
+                    showKeyPoints = true,
+                    defaultValue = 50,
+                    onChange = { appearance.backDistance = it },
+                    onFinished = appearance::saveBackDistance,
+                )
+            }
+        }
+        item {
+            AppearanceCard {
+                AppearanceAction(stringResource(R.string.appearance_wallpaper), MiuixIcons.Image, onClick = onOpenWallpaper)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BlurEffectSettingsPage(onBack: () -> Unit) {
+    val appearance = LocalAppearance.current
+    AppearancePage(title = stringResource(R.string.appearance_blur), onBack = onBack) {
+        item {
+            BlurSectionTitle(R.string.appearance_top_bar)
+            AppearanceCard {
                 SwitchPreference(
-                    title = stringResource(R.string.blur_bottom_bar),
-                    summary = stringResource(R.string.blur_bottom_bar_summary),
-                    checked = blurBottomBar.value,
-                    onCheckedChange = { onBlurBottomBarChange(it) },
+                    title = stringResource(R.string.appearance_top_bar_effect),
+                    checked = appearance.topBarGlass,
+                    insideMargin = AppearanceItemMargin,
+                    onCheckedChange = appearance::setTopBarEffect,
+                )
+            }
+        }
+        item {
+            GlassSection(R.string.appearance_interface, R.string.appearance_interface_effect, appearance.interfaceGlass)
+        }
+        item {
+            GlassSection(R.string.appearance_navigation_style_section, R.string.appearance_navigation_effect, appearance.bottomBarGlass)
+        }
+        item {
+            GlassSection(
+                R.string.appearance_cards,
+                R.string.appearance_card_effect,
+                appearance.cardGlass,
+                summary = stringResource(R.string.appearance_card_effect_summary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BlurSectionTitle(title: Int) {
+    SmallTitle(
+        text = stringResource(title),
+        modifier = Modifier.padding(top = 4.dp),
+        insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun GlassSection(section: Int, title: Int, glass: GlassSettings, summary: String? = null) {
+    BlurSectionTitle(section)
+    AppearanceCard {
+        SwitchPreference(
+            title = stringResource(title),
+            summary = summary,
+            checked = glass.enabled,
+            insideMargin = AppearanceItemMargin,
+            onCheckedChange = glass::setEffectEnabled,
+        )
+        AnimatedVisibility(glass.enabled, enter = expandVertically(), exit = shrinkVertically()) {
+            Column {
+                AppearanceSlider(
+                    title = stringResource(R.string.appearance_transparency),
+                    value = glass.transparency,
+                    max = 100,
+                    onChange = { glass.transparency = it },
+                    onFinished = glass::saveTransparency,
+                )
+                AppearanceSlider(
+                    title = stringResource(R.string.appearance_radius),
+                    value = glass.blurRadius,
+                    max = 80,
+                    unit = " dp",
+                    onChange = { glass.blurRadius = it },
+                    onFinished = glass::saveBlurRadius,
                 )
             }
         }

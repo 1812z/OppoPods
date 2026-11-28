@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.OppoPodsAction
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -158,7 +158,7 @@ fun RfcommDebugPage(
 
 @Composable
 private fun EmptyLogCard() {
-    Card {
+    AppearanceCard {
         Text(
             text = "等待 RFCOMM 日志...",
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -173,7 +173,7 @@ private fun RfcommLogCard(entry: RfcommDebugLogEntry) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val direction = entry.directionLabel()
-    Card(
+    AppearanceCard(
         onClick = {
             val text = "${entry.time} ${entry.level}/${entry.tag} ${entry.message}"
             clipboard.setText(AnnotatedString(text))

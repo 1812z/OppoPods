@@ -16,7 +16,7 @@ import android.os.Bundle
 import android.os.Looper
 import com.xzakota.hyper.notification.focus.FocusNotification
 import moe.chenxy.oppopods.utils.FocusIslandUtil
-import moe.chenxy.oppopods.utils.PodImageLoader
+import moe.chenxy.oppopods.artwork.PodImageLoader
 import moe.chenxy.oppopods.utils.SystemApisUtils
 import moe.chenxy.oppopods.utils.SystemApisUtils.cancelAsUser
 import moe.chenxy.oppopods.utils.SystemApisUtils.notifyAsUser
@@ -52,16 +52,17 @@ object MiBluetoothToastHook : HookContext() {
         }
 
         @SuppressLint("WrongConstant")
-        fun createPodsNotification(bluetoothDevice: BluetoothDevice?, context: Context, batteryParams: BatteryParams) {
+        fun createPodsNotification(
+            bluetoothDevice: BluetoothDevice,
+            context: Context,
+            batteryParams: BatteryParams,
+            showQuickActions: Boolean,
+        ) {
             val miheadset_notification_Box = context.resources.getIdentifier("miheadset_notification_Box", "string", "com.xiaomi.bluetooth")
             val miheadset_notification_LeftEar = context.resources.getIdentifier("miheadset_notification_LeftEar", "string", "com.xiaomi.bluetooth")
             val miheadset_notification_RightEar = context.resources.getIdentifier("miheadset_notification_RightEar", "string", "com.xiaomi.bluetooth")
             val miheadset_notification_Disconnect = context.resources.getIdentifier("miheadset_notification_Disconnect", "string", "com.xiaomi.bluetooth")
             val system_notification_accent_color = context.resources.getIdentifier("system_notification_accent_color", "color", "android")
-            if (bluetoothDevice == null) {
-                Log.e("OppoPods", "createPodsNotification: btDevice null")
-                return
-            }
             try {
                 val address: String = bluetoothDevice.address
                 var alias: String? = bluetoothDevice.alias
@@ -97,20 +98,11 @@ object MiBluetoothToastHook : HookContext() {
                 )
                 val bundle = Bundle()
                 bundle.putParcelable("Device", bluetoothDevice)
-                val intent = Intent("com.android.bluetooth.headset.notification")
-                intent.putExtra("btData", bundle)
-                intent.putExtra("disconnect", "1")
-                intent.setIdentifier("BTHeadset$address")
-                val disconnectAction = Notification.Action(
-                    285737079,
-                    context.resources.getString(miheadset_notification_Disconnect),
-                    PendingIntent.getBroadcast(context, 0, intent, 201326592)
-                )
-                // 循环切换降噪模式，指定 package 确保广播路由到 com.android.bluetooth 进程
-                val ancCycleIntent = Intent(OppoPodsAction.ACTION_CYCLE_ANC)
-                ancCycleIntent.setPackage("com.android.bluetooth")
-                ancCycleIntent.setIdentifier("BTHeadset$address")
-                ancCycleIntent.putExtra("device_name", alias ?: bluetoothDevice.name ?: "")
+                val disconnectIntent = Intent("com.android.bluetooth.headset.notification").apply {
+                    putExtra("btData", bundle)
+                    putExtra("disconnect", "1")
+                    setIdentifier("BTHeadset$address")
+                }
                 val moduleContext = context.createPackageContext(
                     "moe.chenxy.oppopods", Context.CONTEXT_IGNORE_SECURITY
                 )
@@ -169,31 +161,33 @@ object MiBluetoothToastHook : HookContext() {
                     }
 
 
-                    textButton {
-                        addActionInfo {
-                            val ancLabel = moduleContext.getString(R.string.cycle_anc)
-                            val ancAction = Notification.Action.Builder(
-                                Icon.createWithResource(context, android.R.drawable.ic_lock_silent_mode),
-                                ancLabel,
-                                PendingIntent.getBroadcast(context, 1, ancCycleIntent, 201326592)
-                            ).build()
-                            action = createAction("key_anc_cycle", ancAction)
-                            actionTitle = ancLabel
+                    if (showQuickActions) {
+                        val ancCycleIntent = Intent(OppoPodsAction.ACTION_CYCLE_ANC).apply {
+                            setPackage("com.android.bluetooth")
+                            setIdentifier("BTHeadset$address")
+                            putExtra("device_name", alias ?: bluetoothDevice.name ?: "")
                         }
-                        addActionInfo {
-                            val disconnectLabel = moduleContext.getString(R.string.notification_btn_disconnect)
-                            val disconnectIntent = Intent("com.android.bluetooth.headset.notification").apply {
-                                putExtra("btData", bundle)
-                                putExtra("disconnect", "1")
-                                setIdentifier("BTHeadset$address")
+                        textButton {
+                            addActionInfo {
+                                val ancLabel = moduleContext.getString(R.string.cycle_anc)
+                                val ancAction = Notification.Action.Builder(
+                                    Icon.createWithResource(context, android.R.drawable.ic_lock_silent_mode),
+                                    ancLabel,
+                                    PendingIntent.getBroadcast(context, 1, ancCycleIntent, 201326592)
+                                ).build()
+                                action = createAction("key_anc_cycle", ancAction)
+                                actionTitle = ancLabel
                             }
-                            val disconnectAction = Notification.Action.Builder(
-                                Icon.createWithResource(context, android.R.drawable.ic_delete),
-                                disconnectLabel,
-                                PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592)
-                            ).build()
-                            action = createAction("key_disconnect", disconnectAction)
-                            actionTitle = disconnectLabel
+                            addActionInfo {
+                                val disconnectLabel = moduleContext.getString(R.string.notification_btn_disconnect)
+                                val disconnectAction = Notification.Action.Builder(
+                                    Icon.createWithResource(context, android.R.drawable.ic_delete),
+                                    disconnectLabel,
+                                    PendingIntent.getBroadcast(context, 2, disconnectIntent, 201326592)
+                                ).build()
+                                action = createAction("key_disconnect", disconnectAction)
+                                actionTitle = disconnectLabel
+                            }
                         }
                     }
                 }
@@ -227,8 +221,16 @@ object MiBluetoothToastHook : HookContext() {
                         .setContentIntent(pendingIntent)
                         .setDeleteIntent(deleteIntent(context, bluetoothDevice))
                         .setColor(context.getColor(system_notification_accent_color))
-                        .addAction(disconnectAction)
-                        .apply { focusExtras?.let { addExtras(it) } }
+                        .apply {
+                            if (showQuickActions) {
+                                addAction(Notification.Action(
+                                    285737079,
+                                    context.resources.getString(miheadset_notification_Disconnect),
+                                    PendingIntent.getBroadcast(context, 0, disconnectIntent, 201326592),
+                                ))
+                            }
+                            focusExtras?.let { addExtras(it) }
+                        }
                         .setVisibility(Notification.VISIBILITY_PUBLIC)
                         .build(),
                     SystemApisUtils.getUserAllUserHandle()
@@ -253,6 +255,8 @@ object MiBluetoothToastHook : HookContext() {
 
         fun registerNotificationReceiver(context: Context) {
             if (notificationReceiverRegistered) return
+            var lastNotification: Pair<BluetoothDevice, BatteryParams>? = null
+            var lastQuickActions = ConfigManager.current().focusNotificationQuickActions
             val broadcastReceiver = object : BroadcastReceiver() {
                         override fun onReceive(p0: Context?, p1: Intent?) {
                             if (p1?.action == "chen.action.oppopods.sendstrongtoast") {
@@ -270,22 +274,35 @@ object MiBluetoothToastHook : HookContext() {
                             } else if (p1?.action == "chen.action.oppopods.updatepodsnotification") {
                                 val batteryParams = p1.getParcelableExtra<BatteryParams>("batteryParams", BatteryParams::class.java)
                                 val device = p1.getParcelableExtra("device", BluetoothDevice::class.java)
-                                // 焦点通知开关：关闭时不再刷新，并撤掉已显示的焦点通知
-                                if (!ConfigManager.focusNotification()) {
+                                val config = ConfigManager.current()
+                                if (!config.focusNotification) {
                                     device?.let { cancelNotification(it, context) }
+                                    lastNotification = null
                                     return
                                 }
-                                if (batteryParams != null && ConfigManager.islandMode() == ConfigManager.ISLAND_MODE_OFFICIAL) {
+                                if (device == null || batteryParams == null) return
+                                if (config.islandMode == ConfigManager.ISLAND_MODE_OFFICIAL) {
                                     val shape = batteryShape(batteryParams)
                                     if (lastOfficialIslandShape == null || shape != lastOfficialIslandShape) {
                                         MiuiStrongToastUtil.showOfficialConnectToast(context, batteryParams)
                                     }
                                     lastOfficialIslandShape = shape
                                 }
-                                createPodsNotification(device, context, batteryParams!!)
+                                lastNotification = device to batteryParams
+                                lastQuickActions = config.focusNotificationQuickActions
+                                createPodsNotification(device, context, batteryParams, lastQuickActions)
+                            } else if (p1?.action == OppoPodsAction.ACTION_CONFIG_CHANGED) {
+                                val config = ConfigManager.refreshFromPrefs(prefs)
+                                if (config.focusNotification && lastQuickActions != config.focusNotificationQuickActions) {
+                                    lastQuickActions = config.focusNotificationQuickActions
+                                    lastNotification?.let { (device, batteryParams) ->
+                                        createPodsNotification(device, context, batteryParams, lastQuickActions)
+                                    }
+                                }
                             } else if (p1?.action == "chen.action.oppopods.cancelpodsnotification") {
                                 val device = p1.getParcelableExtra("device", BluetoothDevice::class.java) as BluetoothDevice
                                 cancelNotification(device, context)
+                                if (lastNotification?.first == device) lastNotification = null
                                 MiuiStrongToastUtil.hideOfficialToast(context)
                                 lastOfficialIslandShape = null
                             } else if (p1?.action == OppoPodsAction.ACTION_PODS_ANC_CHANGED) {
@@ -318,6 +335,7 @@ object MiBluetoothToastHook : HookContext() {
             val intentFilter = IntentFilter("chen.action.oppopods.sendstrongtoast")
             intentFilter.addAction("chen.action.oppopods.updatepodsnotification")
             intentFilter.addAction("chen.action.oppopods.cancelpodsnotification")
+            intentFilter.addAction(OppoPodsAction.ACTION_CONFIG_CHANGED)
             intentFilter.addAction(OppoPodsAction.ACTION_CYCLE_ANC)
             intentFilter.addAction(OppoPodsAction.ACTION_PODS_CONNECTED)
             intentFilter.addAction(OppoPodsAction.ACTION_PODS_DISCONNECTED)

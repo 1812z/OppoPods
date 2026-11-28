@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import moe.chenxy.oppopods.BuildConfig
+import moe.chenxy.oppopods.artwork.PodArtworkDownload
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.utils.MediaControl
 import moe.chenxy.oppopods.utils.SystemApisUtils
@@ -45,7 +46,11 @@ object RfcommController {
     private const val APP_UI_ACTIVE_TIMEOUT_MS = 75_000L
 
     // Basic Objects
+    @Volatile
     private var socket: BluetoothSocket? = null
+    @Volatile
+    private var calibrationEngine: CalibrationEngine? = null
+    private val writeLock = Any()
     private var mContext: Context? = null
     lateinit var mDevice: BluetoothDevice
     private lateinit var mPrefs: SharedPreferences
@@ -77,7 +82,11 @@ object RfcommController {
     private var lastKnownCaseBattery: Int = 0
     private var lastKnownCaseCharging: Boolean = false
     private var cachedDeviceName: String = ""
+    @Volatile
     private var currentProductId: String? = null
+    @Volatile
+    private var artworkColor: Int? = null
+    private var artworkConnectedAt = 0L
     private var receiverRegistered = false
     private var routeScanStarted = false
     private var appUiActive = false
@@ -209,10 +218,13 @@ object RfcommController {
                 changeUISpatialAudioStatus(currentSpatialAudioMode)
                 changeUIEqPreset(currentEqPreset)
                 changeUIDualDeviceConnectionStatus(currentDualDeviceConnection)
+                calibrationEngine?.let { broadcastCalibrationState(it.state.value) }
                 if (::mDevice.isInitialized && isConnected) {
                     sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
                         this.putExtra("address", mDevice.address)
                         this.putExtra("device_name", mDevice.name ?: cachedDeviceName)
+                        this.putExtra("product_id", currentProductId)
+                        this.putExtra("artwork_color", artworkColor ?: -1)
                     }
                     sendExternalPodsStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
                         putExtra("device_name", mDevice.name ?: cachedDeviceName)
@@ -224,6 +236,7 @@ object RfcommController {
                 appUiActiveUntilMs = 0L
                 Log.i(TAG, "UI Closed")
             }
+            OppoPodsAction.ACTION_CALIBRATION_COMMAND -> handleCalibrationCommand(intent)
             OppoPodsAction.ACTION_ANC_SELECT -> {
                 val status = intent.getIntExtra("status", 0)
                 setANCMode(status)
@@ -444,6 +457,7 @@ object RfcommController {
                         this.putExtra("address", mDevice.address)
                         this.putExtra("device_name", mDevice.name ?: cachedDeviceName)
                         this.putExtra("product_id", currentProductId)
+                        this.putExtra("artwork_color", artworkColor ?: -1)
                     }
                     sendExternalPodsStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
                         putExtra("device_name", mDevice.name ?: cachedDeviceName)
@@ -508,6 +522,8 @@ object RfcommController {
         mPrefs = prefs
         cachedDeviceName = device.name ?: ""
         currentProductId = null
+        artworkColor = null
+        artworkConnectedAt = System.currentTimeMillis()
         gameModeFeatureId = currentCapabilities().gameModeFeatureId
         if (appRequested) {
             markAppUiActive()
@@ -521,6 +537,7 @@ object RfcommController {
         if (!receiverRegistered) {
             context.registerReceiver(broadcastReceiver, IntentFilter().apply {
                 this.addAction(OppoPodsAction.ACTION_ANC_SELECT)
+                this.addAction(OppoPodsAction.ACTION_CALIBRATION_COMMAND)
                 this.addAction(OppoPodsAction.ACTION_PODS_UI_INIT)
                 this.addAction(OppoPodsAction.ACTION_PODS_UI_CLOSED)
                 this.addAction(OppoPodsAction.ACTION_REFRESH_STATUS)
@@ -635,16 +652,29 @@ object RfcommController {
                 val newSocket = createRfcommSocket(mDevice)
                 newSocket.connect()
                 socket = newSocket
+                val address = mDevice.address
+                val connectedAt = artworkConnectedAt
+                val engine = CalibrationEngine(
+                    sender = { packet -> sendCalibrationPacket(newSocket, packet) },
+                    capabilityProvider = { currentCapabilities().calibration },
+                    onStateChanged = { state ->
+                        if (socket === newSocket) broadcastCalibrationState(state, address)
+                    },
+                )
+                calibrationEngine = engine
+                broadcastCalibrationState(engine.state.value, address)
                 reconnectAttempts.set(0)
                 reconnectPending = false
                 Log.d(TAG, "RFCOMM connected! uuid=$OPPO_RFCOMM_UUID")
                 RfcommLog.i(mContext, TAG, "connected uuid=$OPPO_RFCOMM_UUID")
                 changeUIConnectionState("connecting")
 
-                startPacketReader(newSocket.inputStream)
+                startPacketReader(newSocket, engine)
 
                 delay(300)
                 sendPacketSafe(OppoPackets.buildQueryProductId(), "product id query")
+                delay(50)
+                sendPacketSafe(OppoPackets.buildQueryArtworkColor())
                 delay(50)
                 // Ask the bud which notifications it can push; we subscribe to the
                 // advertised list (minus 0xFx debug channels) in handleOppoPacket.
@@ -653,6 +683,18 @@ object RfcommController {
                 sendStatusQueryPackets(immediateReconnect = false)
 
                 scheduleAutoGameModeOnConnect(waitForProductId = true)
+                delay(1_200)
+                val context = mContext
+                if (socket === newSocket && context != null) {
+                    PodArtworkDownload.onEarbudsConnected(
+                        context = context,
+                        address = address,
+                        name = cachedDeviceName,
+                        reportedProductId = currentProductId,
+                        color = artworkColor,
+                        connectedAt = connectedAt,
+                    )
+                }
             } catch (e: IOException) {
                 Log.e(TAG, "RFCOMM connect failed", e)
                 changeUIConnectionState("error")
@@ -700,32 +742,47 @@ object RfcommController {
     private fun closeSocketOnly() {
         readerJob?.cancel()
         readerJob = null
-        try {
-            socket?.close()
-        } catch (_: IOException) {}
+        val previousSocket = socket
         socket = null
+        calibrationEngine?.let { engine ->
+            calibrationEngine = null
+            engine.dispose()
+            broadcastCalibrationState(null)
+        }
+        try {
+            previousSocket?.close()
+        } catch (_: IOException) {}
     }
 
-    private fun startPacketReader(inputStream: InputStream) {
+    private fun startPacketReader(activeSocket: BluetoothSocket, engine: CalibrationEngine) {
         readerJob?.cancel()
         readerJob = CoroutineScope(Dispatchers.IO).launch {
             val buffer = ByteArray(1024)
+            val framer = OppoPacketFramer()
             try {
-                while (isConnected) {
+                val inputStream = activeSocket.inputStream
+                while (isConnected && socket === activeSocket) {
                     val bytesRead = inputStream.read(buffer)
                     if (bytesRead > 0) {
-                        val packet = buffer.copyOfRange(0, bytesRead)
-                        RfcommLog.d(mContext, "RFCOMM/RX", packet.toHexString(HexFormat.UpperCase))
-                        handleOppoPacket(packet)
+                        for (packet in framer.append(buffer, bytesRead)) {
+                            if (socket !== activeSocket) break
+                            RfcommLog.d(mContext, "RFCOMM/RX", packet.toHexString(HexFormat.UpperCase))
+                            engine.onPacket(packet)
+                            if (CalibrationProtocol.isCalibrationEvent(packet)) continue
+                            // The existing parsers read the command and payload at fixed offsets.
+                            val legacyPacket = if (packet[1].toInt() and 0x80 == 0) packet
+                                else byteArrayOf(packet[0], 0) + packet.copyOfRange(3, packet.size)
+                            handleOppoPacket(legacyPacket)
+                        }
                     } else if (bytesRead == -1) {
                         Log.d(TAG, "RFCOMM stream ended")
                         RfcommLog.w(mContext, TAG, "stream ended")
-                        scheduleReconnect("stream ended")
+                        if (socket === activeSocket) scheduleReconnect("stream ended")
                         break
                     }
                 }
             } catch (e: IOException) {
-                if (isConnected) {
+                if (isConnected && socket === activeSocket) {
                     Log.e(TAG, "RFCOMM read error", e)
                     RfcommLog.e(mContext, TAG, "read error: ${e.message.orEmpty()}")
                     scheduleReconnect("read error")
@@ -749,10 +806,22 @@ object RfcommController {
                     putExtra("address", mDevice.address)
                     putExtra("device_name", mDevice.name ?: cachedDeviceName)
                     putExtra("product_id", productId)
+                    putExtra("artwork_color", artworkColor ?: -1)
                 }
                 sendExternalPodsStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
                     putExtra("device_name", mDevice.name ?: cachedDeviceName)
                     putExtra("product_id", productId)
+                }
+            }
+            return
+        }
+
+        ArtworkColorParser.parse(packet)?.let { color ->
+            artworkColor = color
+            if (::mDevice.isInitialized) {
+                sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_ARTWORK_COLOR) {
+                    putExtra("address", mDevice.address)
+                    putExtra("artwork_color", color)
                 }
             }
             return
@@ -968,12 +1037,80 @@ object RfcommController {
         currentDeviceEqPresets = emptyList()
         currentDualDeviceConnection = false
         currentProductId = null
+        artworkColor = null
         lastKnownCaseBattery = 0
         lastKnownCaseCharging = false
         changeUIConnectionState("disconnected")
         cachedDeviceName = ""
         mContext = null
         MediaControl.mContext = null
+    }
+
+    private fun broadcastCalibrationState(state: CalibrationState?, address: String = mDevice.address) {
+        sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CALIBRATION_STATE) {
+            putExtra("address", address)
+            putExtra(OppoPodsAction.EXTRA_CALIBRATION_JSON, state?.let {
+                Json.encodeToString(CalibrationState.serializer(), it)
+            })
+        }
+    }
+
+    private fun handleCalibrationCommand(intent: Intent) {
+        if (!::mDevice.isInitialized ||
+            !mDevice.address.equals(intent.getStringExtra("address"), ignoreCase = true)
+        ) return
+        val engine = calibrationEngine ?: return
+        val capability = currentCapabilities().calibration
+        if (!capability.canCalibrate) return
+        with(OppoPodsAction) {
+            when (intent.getStringExtra(EXTRA_CALIBRATION_COMMAND)) {
+                CalibrationCommand.START_FIT -> if (capability.fitDetection) engine.startFit() else Unit
+                CalibrationCommand.CANCEL -> engine.cancel()
+                else -> if (capability.hearingEnhancement) dispatchHearingCommand(intent, engine)
+            }
+        }
+    }
+
+    private fun dispatchHearingCommand(intent: Intent, engine: CalibrationEngine) = with(OppoPodsAction) {
+        when (intent.getStringExtra(EXTRA_CALIBRATION_COMMAND)) {
+            CalibrationCommand.START_HEARING -> engine.startHearing()
+            CalibrationCommand.ANSWER -> engine.answer(intent.getBooleanExtra(EXTRA_CALIBRATION_HEARD, false))
+            CalibrationCommand.SET_LEVEL -> engine.setLevel(
+                intent.getIntExtra(EXTRA_CALIBRATION_LEVEL, CalibrationState.V2_DEFAULT_LEVEL),
+                intent.getBooleanExtra(EXTRA_CALIBRATION_RELEASED, true),
+            )
+            CalibrationCommand.NEXT -> engine.next()
+            CalibrationCommand.PREVIOUS -> engine.previous()
+            CalibrationCommand.SAVE -> engine.save(intent.getStringExtra(EXTRA_CALIBRATION_NAME).orEmpty())
+            CalibrationCommand.SET_ENABLED -> engine.setHearingEnabled(intent.getBooleanExtra(EXTRA_CALIBRATION_ENABLED, false))
+            CalibrationCommand.PREVIEW -> engine.setPreview(
+                intent.getBooleanExtra(EXTRA_CALIBRATION_PREVIEW, false),
+                decodeHearingProfile(intent),
+            )
+            CalibrationCommand.REFRESH -> engine.refresh()
+            CalibrationCommand.APPLY_PROFILE -> decodeHearingProfile(intent)?.let(engine::applyProfile)
+            else -> Unit
+        }
+    }
+
+    private fun decodeHearingProfile(intent: Intent): HearingProfile? =
+        intent.getStringExtra(OppoPodsAction.EXTRA_CALIBRATION_PROFILE)?.let { json ->
+            runCatching { Json.decodeFromString(HearingProfile.serializer(), json) }.getOrNull()
+        }
+
+    private fun sendCalibrationPacket(activeSocket: BluetoothSocket, packet: ByteArray) {
+        try {
+            writePacket(activeSocket, packet)
+        } catch (error: IOException) {
+            if (socket === activeSocket) scheduleReconnect("calibration send failed")
+        }
+    }
+
+    private fun writePacket(activeSocket: BluetoothSocket, packet: ByteArray) = synchronized(writeLock) {
+        if (socket !== activeSocket) return@synchronized
+        RfcommLog.d(mContext, "RFCOMM/TX", packet.toHexString(HexFormat.UpperCase))
+        activeSocket.outputStream.write(packet)
+        activeSocket.outputStream.flush()
     }
 
     private fun sendPacketSafe(packet: ByteArray, requestReason: String? = null) {
@@ -984,9 +1121,7 @@ object RfcommController {
                 scheduleReconnect("socket null before send", immediate = requestReason != null)
                 return
             }
-            RfcommLog.d(mContext, "RFCOMM/TX", packet.toHexString(HexFormat.UpperCase))
-            currentSocket.outputStream.write(packet)
-            currentSocket.outputStream.flush()
+            writePacket(currentSocket, packet)
         } catch (e: IOException) {
             Log.e(TAG, "Send packet failed", e)
             RfcommLog.e(mContext, TAG, "send failed: ${e.message.orEmpty()}")

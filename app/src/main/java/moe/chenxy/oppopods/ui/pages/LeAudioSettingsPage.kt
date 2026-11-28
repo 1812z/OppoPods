@@ -19,7 +19,7 @@ import moe.chenxy.oppopods.config.LeAudioConfig
 import moe.chenxy.oppopods.ui.dialogs.LeAudioDevicesDialog
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.Card
+import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
@@ -51,7 +51,7 @@ fun LeAudioSettingsPage(
         ),
     ) {
         item {
-            Card {
+            AppearanceCard {
                 SwitchPreference(
                     title = stringResource(R.string.le_audio_enable),
                     summary = stringResource(R.string.le_audio_enable_summary),
@@ -69,7 +69,7 @@ fun LeAudioSettingsPage(
         }
         item { SmallTitle(text = stringResource(R.string.le_audio_latency_group)) }
         item {
-            Card(modifier = advancedModifier) {
+            AppearanceCard(modifier = advancedModifier) {
                 SwitchPreference(
                     title = stringResource(R.string.le_audio_game_context),
                     summary = stringResource(R.string.le_audio_game_context_summary),
@@ -81,7 +81,7 @@ fun LeAudioSettingsPage(
         }
         item { SmallTitle(text = stringResource(R.string.le_audio_connection_group)) }
         item {
-            Card(modifier = advancedModifier) {
+            AppearanceCard(modifier = advancedModifier) {
                 SwitchPreference(
                     title = stringResource(R.string.le_audio_le_first),
                     summary = stringResource(R.string.le_audio_le_first_summary),
@@ -121,7 +121,7 @@ fun LeAudioSettingsPage(
         }
         item { SmallTitle(text = stringResource(R.string.le_audio_stability_group)) }
         item {
-            Card(modifier = advancedModifier) {
+            AppearanceCard(modifier = advancedModifier) {
                 SwitchPreference(
                     title = stringResource(R.string.le_audio_hold_gatt),
                     summary = stringResource(R.string.le_audio_hold_gatt_summary),
@@ -147,7 +147,7 @@ fun LeAudioSettingsPage(
         }
         item { SmallTitle(text = stringResource(R.string.le_audio_protocol)) }
         item {
-            Card(modifier = advancedModifier) {
+            AppearanceCard(modifier = advancedModifier) {
                 SwitchPreference(
                     title = stringResource(R.string.le_audio_at),
                     summary = stringResource(R.string.le_audio_at_summary),

@@ -1,7 +1,6 @@
 package moe.chenxy.oppopods.ui.pages
 
 import android.content.res.Configuration
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,32 +14,30 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.artwork.ui.rememberArtworkPainter
+import moe.chenxy.oppopods.ui.components.EarphoneFeatureLink
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.pods.NoiseControlMode
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.ui.components.AncSwitch
 import moe.chenxy.oppopods.ui.components.PodStatus
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
-import top.yukonga.miuix.kmp.basic.Card
+import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import moe.chenxy.oppopods.ui.components.AppearanceDropdown
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 
@@ -70,6 +67,7 @@ fun PodDetailPage(
     equalizerVisible: Boolean = false,
     dualDeviceSupported: Boolean = false,
     onOpenEqualizer: () -> Unit = {},
+    onOpenMoreFeatures: () -> Unit,
     boxImagePath: String? = null,
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -89,7 +87,7 @@ fun PodDetailPage(
                 verticalArrangement = Arrangement.Center
             ) {
                 Image(
-                    painter = rememberPodImagePainter(boxImagePath),
+                    painter = rememberArtworkPainter(boxImagePath, R.drawable.img_box),
                     contentDescription = "Earphones",
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
@@ -133,6 +131,7 @@ fun PodDetailPage(
                     equalizerVisible = equalizerVisible,
                     dualDeviceSupported = dualDeviceSupported,
                     onOpenEqualizer = onOpenEqualizer,
+                    onOpenMoreFeatures = onOpenMoreFeatures,
                     bottomContentPadding = bottomContentPadding
                 )
             }
@@ -147,7 +146,7 @@ fun PodDetailPage(
     ) {
         item {
             Image(
-                painter = rememberPodImagePainter(boxImagePath),
+                painter = rememberArtworkPainter(boxImagePath, R.drawable.img_box),
                 contentDescription = "Earphones",
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
@@ -177,19 +176,11 @@ fun PodDetailPage(
             equalizerVisible = equalizerVisible,
             dualDeviceSupported = dualDeviceSupported,
             onOpenEqualizer = onOpenEqualizer,
+            onOpenMoreFeatures = onOpenMoreFeatures,
             bottomContentPadding = bottomContentPadding
         )
     }
 }
-
-@Composable
-private fun rememberPodImagePainter(path: String?) = remember(path) {
-    path?.let {
-        runCatching { BitmapFactory.decodeFile(it) }
-            .getOrNull()
-            ?.let { bitmap -> BitmapPainter(bitmap.asImageBitmap()) }
-    }
-} ?: painterResource(R.drawable.img_box)
 
 private fun LazyListScope.podControlItems(
     batteryParams: BatteryParams,
@@ -212,6 +203,7 @@ private fun LazyListScope.podControlItems(
     equalizerVisible: Boolean,
     dualDeviceSupported: Boolean,
     onOpenEqualizer: () -> Unit,
+    onOpenMoreFeatures: () -> Unit,
     bottomContentPadding: Dp
 ) {
     val spatialAudioValues = listOf(
@@ -221,7 +213,7 @@ private fun LazyListScope.podControlItems(
     )
 
     item {
-        Card(
+        AppearanceCard(
             modifier = Modifier.padding(horizontal = 12.dp)
         ) {
             PodStatus(
@@ -233,7 +225,7 @@ private fun LazyListScope.podControlItems(
     }
 
     item {
-        Card(
+        AppearanceCard(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             AncSwitch(
@@ -248,7 +240,7 @@ private fun LazyListScope.podControlItems(
     }
 
     item {
-        Card(
+        AppearanceCard(
             modifier = Modifier.padding(horizontal = 12.dp)
         ) {
             if (gameModeSupported) {
@@ -265,7 +257,7 @@ private fun LazyListScope.podControlItems(
                     stringResource(R.string.spatial_audio_fixed),
                     stringResource(R.string.spatial_audio_head_tracking),
                 )
-                OverlayDropdownPreference(
+                AppearanceDropdown(
                     title = stringResource(R.string.spatial_audio),
                     summary = stringResource(R.string.spatial_audio_summary),
                     items = spatialAudioOptions,
@@ -304,6 +296,11 @@ private fun LazyListScope.podControlItems(
                     onCheckedChange = onDualDeviceConnectionChange
                 )
             }
+        }
+    }
+    item {
+        AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+            EarphoneFeatureLink(R.string.earphone_more_features, onOpen = onOpenMoreFeatures)
         }
     }
     item {

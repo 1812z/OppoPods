@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
+import moe.chenxy.oppopods.ui.components.AppearanceCard
 
 private fun Context.openUrl(url: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
@@ -42,7 +42,7 @@ fun AboutPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Card {
+            AppearanceCard {
                 BasicComponent(
                     title = "OppoPods-Enhanced",
                     summary = "https://github.com/1812z/OppoPods",

@@ -60,18 +60,34 @@ object DeviceModelRegistry {
 
     fun byDeviceName(context: Context, deviceName: String?): ModelCapabilities? {
         ensureLoaded(context)
-        val target = normalize(deviceName.orEmpty())
-        if (target.isEmpty()) return null
-        var fallback: JSONObject? = null
-        for (entry in entries) {
-            if (normalize(entry.optString("name")) != target) continue
-            if (entry.has("function")) return parse(entry)
-            if (fallback == null) fallback = entry
-        }
-        return fallback?.let(::parse)
+        return findByName(entries, deviceName)?.let(::parse)
     }
 
-    private fun parse(entry: JSONObject): ModelCapabilities {
+    internal fun findByName(entries: List<JSONObject>, deviceName: String?): JSONObject? {
+        val target = normalize(deviceName.orEmpty())
+        if (target.isEmpty()) return null
+        var primaryMatch: JSONObject? = null
+        var aliasMatch: JSONObject? = null
+        for (entry in entries) {
+            if (normalize(entry.optString("name")) == target) {
+                if (entry.has("function")) return entry
+                if (primaryMatch == null) primaryMatch = entry
+            } else if (aliasMatch?.has("function") != true && hasAlias(entry, target)) {
+                if (aliasMatch == null || entry.has("function")) aliasMatch = entry
+            }
+        }
+        return primaryMatch ?: aliasMatch
+    }
+
+    private fun hasAlias(entry: JSONObject, target: String): Boolean {
+        val aliases = entry.optJSONArray("children") ?: return false
+        return (0 until aliases.length()).any { index ->
+            val alias = aliases.optJSONObject(index)?.optString("name").orEmpty()
+            normalize(alias) == target
+        }
+    }
+
+    internal fun parse(entry: JSONObject): ModelCapabilities {
         val function = entry.optJSONObject("function")
         val spatialTypes = function?.optJSONArray("spatialTypes")?.let { array ->
             (0 until array.length()).map { array.optInt(it) }.distinct()
@@ -92,6 +108,12 @@ object DeviceModelRegistry {
             dualDeviceSupported = flagOn(function, "multiDevicesConnect") ||
                 (function?.optJSONArray("multiConnectFunctions")?.length() ?: 0) > 0,
             customEqSupported = flagOn(function, "customEqualizer"),
+            calibration = CalibrationCapability(
+                fitDetection = flagOn(function, "fitDetection"),
+                hearingEnhancement = flagOn(function, "hearingEnhancement") ||
+                    flagOn(function, "hearingEnhancementNew"),
+                earScan = flagOn(function, "earScan"),
+            ),
             eqPresets = parseEqPresets(function),
             customEqFrequencies = function?.optJSONArray("customEqFrequency")?.let { array ->
                 (0 until array.length()).mapNotNull { array.optInt(it, 0).takeIf { value -> value > 0 } }
@@ -112,7 +134,13 @@ object DeviceModelRegistry {
                 val id = mode.optInt("protocolIndex", -1)
                 if (id < 0 || result.containsKey(id)) continue
                 val modeType = mode.optInt("modeType", -1)
-                result[id] = EqPresetInfo(id, eqModeNames[modeType] ?: "M$id", modeType)
+                result[id] = EqPresetInfo(
+                    id = id,
+                    name = eqModeNames[modeType] ?: "M$id",
+                    modeType = modeType,
+                    summaryId = mode.optInt("summaryId"),
+                    tag = mode.optInt("tag"),
+                )
             }
         }
         return result.values.sortedBy { it.id }
@@ -194,4 +222,5 @@ data class ModelCapabilities(
     val customEqMaxPresets: Int,
     val gameModeFeatureId: Int,
     val gameModeSupported: Boolean,
+    val calibration: CalibrationCapability = CalibrationCapability(),
 )

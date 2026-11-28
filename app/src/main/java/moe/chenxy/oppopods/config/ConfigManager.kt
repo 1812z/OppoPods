@@ -18,6 +18,7 @@ data class AppConfig(
     val autoGameMode: Boolean = false,
     val focusNotification: Boolean = true,
     val leAudio: LeAudioConfig = LeAudioConfig(),
+    val focusNotificationQuickActions: Boolean = true,
 )
 
 object ConfigManager {
@@ -33,6 +34,7 @@ object ConfigManager {
     const val PREF_KEY_MILINK_CARD_FEATURES = "milink_card_features"
     const val PREF_KEY_AUTO_GAME_MODE = "auto_game_mode"
     const val PREF_KEY_FOCUS_NOTIFICATION = "focus_notification"
+    const val PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS = "focus_notification_quick_actions"
     const val DEFAULT_FAKE_DEVICE_ID = "01010607"
     const val LOG_LEVEL_OFF = 0
     const val LOG_LEVEL_BASIC = 1
@@ -148,6 +150,10 @@ object ConfigManager {
         save(prefs, service, current().copy(focusNotification = enabled))
     }
 
+    fun updateFocusNotificationQuickActions(prefs: SharedPreferences, service: XposedService?, enabled: Boolean) {
+        save(prefs, service, current().copy(focusNotificationQuickActions = enabled))
+    }
+
     fun updateLeAudio(prefs: SharedPreferences, service: XposedService?, config: LeAudioConfig) {
         save(prefs, service, current().copy(leAudio = config.normalized()))
     }
@@ -184,6 +190,7 @@ object ConfigManager {
             .putStringSet(PREF_KEY_MILINK_CARD_FEATURES, config.milinkCardFeatures.map(Int::toString).toSet())
             .putBoolean(PREF_KEY_AUTO_GAME_MODE, config.autoGameMode)
             .putBoolean(PREF_KEY_FOCUS_NOTIFICATION, config.focusNotification)
+            .putBoolean(PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS, config.focusNotificationQuickActions)
             .commit()
     }
 
@@ -201,6 +208,8 @@ object ConfigManager {
             ?.getBoolean(PREF_KEY_AUTO_GAME_MODE, false)
         val directFocusNotification = prefs.takeIf { it.contains(PREF_KEY_FOCUS_NOTIFICATION) }
             ?.getBoolean(PREF_KEY_FOCUS_NOTIFICATION, true)
+        val directQuickActions = prefs.takeIf { it.contains(PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS) }
+            ?.getBoolean(PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS, true)
         val raw = prefs.getString(PREF_KEY_CONFIG_JSON, null)
         logPrefsSnapshot(source, prefs, directFakeDeviceId, raw)
         val config = raw?.let {
@@ -218,6 +227,7 @@ object ConfigManager {
                 milinkCardFeatures = directMilinkCardFeatures ?: config.milinkCardFeatures,
                 autoGameMode = directAutoGameMode ?: config.autoGameMode,
                 focusNotification = directFocusNotification ?: config.focusNotification,
+                focusNotificationQuickActions = directQuickActions ?: config.focusNotificationQuickActions,
             ).normalized()
         }
         return config.copy(
@@ -230,6 +240,7 @@ object ConfigManager {
             milinkCardFeatures = directMilinkCardFeatures ?: config.milinkCardFeatures,
             autoGameMode = directAutoGameMode ?: config.autoGameMode,
             focusNotification = directFocusNotification ?: config.focusNotification,
+            focusNotificationQuickActions = directQuickActions ?: config.focusNotificationQuickActions,
         ).normalized()
     }
 

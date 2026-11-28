@@ -1,4 +1,4 @@
-package moe.chenxy.oppopods.config
+package moe.chenxy.oppopods.artwork
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -6,6 +6,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import moe.chenxy.oppopods.config.ConfigManager
 import java.io.File
 
 class PodImageProvider : ContentProvider() {

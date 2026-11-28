@@ -24,7 +24,6 @@ android {
         targetSdk = 36
         versionCode = 17
         versionName = "2.2.0"
-        buildConfigField("long", "BUILD_TIMESTAMP", System.currentTimeMillis().toString())
     }
 
     buildTypes {
@@ -108,10 +107,12 @@ dependencies {
     implementation(libs.miuix.preference)
     implementation(libs.miuix.icons)
     implementation(libs.miuix.blur)
+    implementation(libs.miuix.glass)
     implementation(libs.miuix.nav)
 
     // HyperOS Focus Island API
     implementation(libs.focus.api)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

@@ -12,6 +12,7 @@ import android.os.Looper
 import com.xzakota.hyper.notification.focus.FocusNotification
 import moe.chenxy.oppopods.hook.Log
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
+import moe.chenxy.oppopods.artwork.PodImageLoader
 
 @SuppressLint("WrongConstant")
 object FocusIslandUtil {

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -13,6 +14,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 fun AppTheme(
     colorSchemeMode: ColorSchemeMode = ColorSchemeMode.System,
     accentMode: Int = 0,
+    seedColor: Color? = null,
     content: @Composable () -> Unit
 ) {
     val actualMode = when (accentMode) {
@@ -23,11 +25,12 @@ fun AppTheme(
         }
         else -> colorSchemeMode
     }
-    val controller = remember(actualMode) { ThemeController(actualMode) }
+    val keyColor = seedColor.takeIf { accentMode == 1 }
+    val controller = remember(actualMode, keyColor) { ThemeController(actualMode, keyColor = keyColor) }
 
-    when (actualMode) {
+    when (colorSchemeMode) {
         ColorSchemeMode.Light, ColorSchemeMode.Dark -> {
-            val nightMode = if (actualMode == ColorSchemeMode.Dark)
+            val nightMode = if (colorSchemeMode == ColorSchemeMode.Dark)
                 Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
             val currentConfig = LocalConfiguration.current
             val overrideConfig = remember(currentConfig, nightMode) {

@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <queries>
         <package android:name="com.heytap.headset" />
         <package android:name="com.android.settings" />
@@ -52,8 +55,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".artwork.PodArtworkConnectionReceiver"
+            android:exported="true"
+            android:permission="android.permission.BLUETOOTH_PRIVILEGED" />
+        <service
+            android:name=".artwork.PodArtworkDownloadService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <provider
-            android:name=".config.PodImageProvider"
+            android:name=".artwork.PodImageProvider"
             android:authorities="moe.chenxy.oppopods.podimages"
             android:exported="true"
             android:grantUriPermissions="false" />

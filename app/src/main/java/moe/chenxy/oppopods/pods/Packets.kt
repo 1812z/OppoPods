@@ -11,24 +11,25 @@ object OppoPackets {
 
     /** Build a complete OPPO protocol packet. */
     fun buildPacket(cmd: Int, seq: Int = 0xF0, payload: ByteArray = byteArrayOf()): ByteArray {
-        val payLen = payload.size
-        // TotalLen = 7 (header fields after TotalLen: Res(2) + Cmd(2) + Seq(1) + PayLen(2)) + payLen
-        val totalLen = 7 + payLen
-        val packet = ByteArray(2 + totalLen) // Header(1) + TotalLen(1) + rest
-        packet[0] = 0xAA.toByte()           // Header
-        packet[1] = totalLen.toByte()        // TotalLen
-        packet[2] = 0x00                     // Res byte 1
-        packet[3] = 0x00                     // Res byte 2
-        packet[4] = (cmd and 0xFF).toByte()          // Cmd low byte
-        packet[5] = ((cmd shr 8) and 0xFF).toByte()  // Cmd high byte
-        packet[6] = seq.toByte()             // Seq
-        packet[7] = (payLen and 0xFF).toByte()        // PayLen low byte
-        packet[8] = ((payLen shr 8) and 0xFF).toByte() // PayLen high byte
-        payload.copyInto(packet, 9)
+        val totalLen = 7 + payload.size
+        val lengthBytes = if (totalLen < 0x80) 1 else 2
+        val packet = ByteArray(1 + lengthBytes + totalLen)
+        packet[0] = 0xAA.toByte()
+        packet[1] = (if (lengthBytes == 1) totalLen else (totalLen and 0x7F) or 0x80).toByte()
+        if (lengthBytes == 2) packet[2] = (totalLen shr 7).toByte()
+        val commandOffset = 3 + lengthBytes
+        packet[commandOffset] = cmd.toByte()
+        packet[commandOffset + 1] = (cmd shr 8).toByte()
+        packet[commandOffset + 2] = seq.toByte()
+        packet[commandOffset + 3] = payload.size.toByte()
+        packet[commandOffset + 4] = (payload.size shr 8).toByte()
+        payload.copyInto(packet, commandOffset + 5)
         return packet
     }
 
     fun buildQueryProductId(): ByteArray = buildPacket(Cmd.QUERY_PRODUCT_ID)
+
+    fun buildQueryArtworkColor(): ByteArray = buildPacket(0x010B)
 
     fun buildQueryAllEqualizers(): ByteArray =
         buildPacket(Cmd.QUERY_EQ_ALL, payload = byteArrayOf(0x01, 0x05))
@@ -76,7 +77,7 @@ object OppoPackets {
         maxValue: Int,
     ): ByteArray {
         val safeFrequencies = frequencies.ifEmpty { EqDefaults.FREQUENCIES }.take(32)
-        val nameBytes = name.toByteArray(Charsets.UTF_8).take(255).toByteArray()
+        val nameBytes = name.toByteArray(Charsets.UTF_8).take(EqDefaults.MAX_NAME_BYTES).toByteArray()
         val lower = minValue.coerceAtMost(maxValue).coerceIn(-128, 127)
         val upper = maxValue.coerceAtLeast(lower).coerceIn(-128, 127)
         val payload = ByteArray(6 + nameBytes.size + safeFrequencies.size * 3)
@@ -287,6 +288,17 @@ object EqDetailsParser {
 }
 
 /** Parses the exact six-digit product id returned by command 0x8103. */
+object ArtworkColorParser {
+    fun parse(packet: ByteArray): Int? {
+        if (packet.size < 11 || packet[0] != 0xAA.toByte()) return null
+        val command = (packet[4].toInt() and 0xFF) or ((packet[5].toInt() and 0xFF) shl 8)
+        if (command != 0x810B || packet[9].toInt() != 0) return null
+        val length = (packet[7].toInt() and 0xFF) or ((packet[8].toInt() and 0xFF) shl 8)
+        if (length < 2 || packet.size < 9 + length) return null
+        return (packet[10].toInt() and 0xFF).takeIf { it in 0..15 }
+    }
+}
+
 object ProductIdParser {
     fun parse(data: ByteArray): String? {
         if (data.size < 13 || data[0] != 0xAA.toByte()) return null

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,8 @@ import moe.chenxy.oppopods.pods.detectDeviceCapabilities
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.ui.AppLocale
 import moe.chenxy.oppopods.ui.AppTheme
+import moe.chenxy.oppopods.ui.AppearanceSettings
+import moe.chenxy.oppopods.ui.LocalAppearance
 import moe.chenxy.oppopods.ui.components.AncSwitch
 import moe.chenxy.oppopods.ui.components.PodStatus
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
@@ -79,15 +82,22 @@ class PopupActivity : ComponentActivity() {
                 2 -> ColorSchemeMode.Dark
                 else -> ColorSchemeMode.System
             }
-            AppTheme(colorSchemeMode = colorSchemeMode, accentMode = prefs.getInt("accent_mode", 0)) {
-                PopupContent(
-                    onMore = {
-                        val latestConfig = ConfigManager.refreshFromPrefs(prefs)
-                        openMoreTarget(latestConfig.moreClickAction, bluetoothDevice)
-                        finish()
-                    },
-                    onDone = { finish() }
-                )
+            val appearance = remember(prefs) { AppearanceSettings(prefs) }
+            CompositionLocalProvider(LocalAppearance provides appearance) {
+                AppTheme(
+                    colorSchemeMode = colorSchemeMode,
+                    accentMode = prefs.getInt("accent_mode", 0),
+                    seedColor = Color(appearance.seedColor),
+                ) {
+                    PopupContent(
+                        onMore = {
+                            val latestConfig = ConfigManager.refreshFromPrefs(prefs)
+                            openMoreTarget(latestConfig.moreClickAction, bluetoothDevice)
+                            finish()
+                        },
+                        onDone = { finish() }
+                    )
+                }
             }
         }
     }

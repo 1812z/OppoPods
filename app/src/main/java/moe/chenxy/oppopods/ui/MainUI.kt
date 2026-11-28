@@ -10,14 +10,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.Settings
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -33,20 +31,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavEntryBuilder
 import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
+import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
+import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import moe.chenxy.oppopods.OppoPodsApp
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.config.ConfigManager
-import moe.chenxy.oppopods.config.PodImagePrefs
-import moe.chenxy.oppopods.config.PodImageResource
+import moe.chenxy.oppopods.artwork.PodImagePrefs
+import moe.chenxy.oppopods.artwork.ui.rememberArtworkPicker
+import moe.chenxy.oppopods.pods.CalibrationCommand
+import moe.chenxy.oppopods.pods.CalibrationState
+import moe.chenxy.oppopods.artwork.PodArtworkDownload
 import moe.chenxy.oppopods.pods.NoiseControlMode
 import moe.chenxy.oppopods.pods.EqDevicePreset
 import moe.chenxy.oppopods.pods.WearState
@@ -54,8 +59,11 @@ import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.pods.detectDeviceCapabilities
 import moe.chenxy.oppopods.ui.pages.AboutPage
 import moe.chenxy.oppopods.ui.pages.EqualizerPage
+import moe.chenxy.oppopods.ui.pages.MoreEarphoneFeaturesPage
 import moe.chenxy.oppopods.ui.pages.RfcommDebugPage
 import moe.chenxy.oppopods.ui.pages.ThemeSettingsPage
+import moe.chenxy.oppopods.ui.pages.BlurEffectSettingsPage
+import moe.chenxy.oppopods.ui.pages.WallpaperSettingsPage
 import moe.chenxy.oppopods.ui.pages.LeAudioSettingsPage
 import moe.chenxy.oppopods.utils.RootManager
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
@@ -67,18 +75,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import moe.chenxy.oppopods.ui.components.AppearanceDetailScaffold
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @Serializable
@@ -90,9 +92,19 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Theme : Screen
     @Serializable
+    data object BlurEffects : Screen
+    @Serializable
+    data object Wallpaper : Screen
+    @Serializable
     data object LeAudio : Screen
     @Serializable
     data object Equalizer : Screen
+    @Serializable
+    data object MoreEarphoneFeatures : Screen
+    @Serializable
+    data class FitTest(val address: String) : Screen
+    @Serializable
+    data class Hearing(val address: String) : Screen
     @Serializable
     data object RfcommDebug : Screen
 }
@@ -105,10 +117,6 @@ fun MainUI(
     onThemeModeChange: (Int) -> Unit = {},
     accentMode: MutableState<Int> = mutableStateOf(0),
     onAccentModeChange: (Int) -> Unit = {},
-    floatingBottomBar: MutableState<Boolean> = mutableStateOf(false),
-    onFloatingBottomBarChange: (Boolean) -> Unit = {},
-    blurBottomBar: MutableState<Boolean> = mutableStateOf(false),
-    onBlurBottomBarChange: (Boolean) -> Unit = {},
     appLanguage: MutableState<Int> = mutableStateOf(AppLocale.SYSTEM),
     onAppLanguageChange: (Int) -> Unit = {},
 ) {
@@ -136,23 +144,13 @@ fun MainUI(
     var restartingScopes by remember { mutableStateOf(false) }
     var connectingDeviceAddress by remember { mutableStateOf<String?>(null) }
     var connectedDeviceAddress by remember { mutableStateOf("") }
+    var calibrationSnapshot by remember { mutableStateOf<Pair<String, CalibrationState?>>("" to null) }
     var showConnectErrorDialog by remember { mutableStateOf(false) }
     var hookConnectionState by remember { mutableStateOf("disconnected") }
     var pendingOpenEarphonesAfterPickerLoaded by remember { mutableStateOf(false) }
     var lastBluetoothServiceAliveMs by remember { mutableStateOf(0L) }
     var bluetoothServiceResponsive by remember { mutableStateOf(false) }
-    val backgroundColor = appBackground()
-    val overlayBottomBar = floatingBottomBar.value || blurBottomBar.value
-    val pageBottomContentPadding = if (overlayBottomBar) 104.dp else 28.dp
-    val backdrop = if (blurBottomBar.value) {
-        rememberLayerBackdrop {
-            drawRect(backgroundColor)
-            drawContent()
-        }
-    } else {
-        null
-    }
-
+    val pageBottomContentPadding = 28.dp
     // Auto game mode preference (persisted)
     val prefs = remember { context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
     val appConfig = remember { ConfigManager.refreshFromPrefs(prefs) }
@@ -165,13 +163,23 @@ fun MainUI(
     val fakeDeviceId = remember { mutableStateOf(appConfig.fakeDeviceId) }
     val islandMode = remember { mutableStateOf(appConfig.islandMode) }
     val focusNotification = remember { mutableStateOf(appConfig.focusNotification) }
+    val focusNotificationQuickActions = remember { mutableStateOf(appConfig.focusNotificationQuickActions) }
     val leAudioConfig = remember { mutableStateOf(appConfig.leAudio) }
     val islandShowTimings = remember { mutableStateOf(appConfig.islandShowTimings) }
     val spatialAudioMode = remember { mutableStateOf(prefs.getInt("spatial_audio_mode", ConfigManager.SPATIAL_AUDIO_OFF)) }
     val eqPreset = remember { mutableStateOf(-1) }
     val eqDevicePresets = remember { mutableStateOf<List<EqDevicePreset>>(emptyList()) }
     val earphonePrefs = remember { mutableStateOf(PodImagePrefs.load(prefs)) }
+    val artworkPicker = rememberArtworkPicker()
     val productId = remember { mutableStateOf<String?>(null) }
+    var artworkColor by remember { mutableStateOf<Int?>(null) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == PodImagePrefs.PREF_KEY_EARPHONES) earphonePrefs.value = PodImagePrefs.load(prefs)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     val canShowDetailPage = hookConnected.value
     val showEarphoneDetail = canShowDetailPage && !showDevicePicker
@@ -291,11 +299,30 @@ fun MainUI(
                         dualDeviceConnection.value = p1.getBooleanExtra("enabled", false)
                     }
 
+                    OppoPodsAction.ACTION_PODS_CALIBRATION_STATE -> {
+                        val address = p1.getStringExtra("address") ?: return
+                        val json = p1.getStringExtra(OppoPodsAction.EXTRA_CALIBRATION_JSON)
+                        val state = json?.let {
+                            runCatching { Json.decodeFromString(CalibrationState.serializer(), it) }.getOrNull()
+                        }
+                        calibrationSnapshot = address to state
+                    }
+                    OppoPodsAction.ACTION_PODS_ARTWORK_COLOR -> {
+                        if (p1.getStringExtra("address") == connectedDeviceAddress) {
+                            artworkColor = p1.getIntExtra("artwork_color", -1).takeIf { it >= 0 }
+                        }
+                    }
                     OppoPodsAction.ACTION_PODS_CONNECTED -> {
                         val deviceName = p1.getStringExtra("device_name")
                         val shouldOpenEarphones = connectingDeviceAddress != null || !hasAutoOpenedConnectedDevice
-                        connectedDeviceAddress = p1.getStringExtra("address") ?: connectedDeviceAddress
+                        val address = p1.getStringExtra("address") ?: connectedDeviceAddress
+                        if (address != connectedDeviceAddress) {
+                            productId.value = null
+                            artworkColor = null
+                        }
+                        connectedDeviceAddress = address
                         productId.value = p1.getStringExtra("product_id") ?: productId.value
+                        p1.getIntExtra("artwork_color", -1).takeIf { it >= 0 }?.let { artworkColor = it }
                         connectingDeviceAddress = null
                         mainTitle.value = deviceName ?: ""
                         earphonePrefs.value = PodImagePrefs.upsertConnected(
@@ -321,6 +348,7 @@ fun MainUI(
                         if (hookConnectionState == "disconnected") {
                             connectedDeviceAddress = ""
                             productId.value = null
+                            artworkColor = null
                             mainTitle.value = ""
                             hookConnected.value = false
                             hasAutoOpenedConnectedDevice = false
@@ -337,6 +365,7 @@ fun MainUI(
                         mainTitle.value = ""
                         connectedDeviceAddress = ""
                         productId.value = null
+                        artworkColor = null
                         hookConnectionState = "disconnected"
                         hookConnected.value = false
                         hasAutoOpenedConnectedDevice = false
@@ -373,6 +402,8 @@ fun MainUI(
             addAction(OppoPodsAction.ACTION_PODS_EQ_PRESET_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_DUAL_DEVICE_CONNECTION_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_CONNECTED)
+            addAction(OppoPodsAction.ACTION_PODS_ARTWORK_COLOR)
+            addAction(OppoPodsAction.ACTION_PODS_CALIBRATION_STATE)
             addAction(OppoPodsAction.ACTION_PODS_CONNECTION_STATE_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_DISCONNECTED)
             addAction(OppoPodsAction.ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE)
@@ -629,19 +660,6 @@ fun MainUI(
         }
     }
 
-    fun savePodImages(
-        address: String,
-        name: String,
-        images: Map<PodImageResource, Uri?>,
-        clearedImages: Set<PodImageResource>,
-    ) {
-        earphonePrefs.value = PodImagePrefs.saveImages(context, prefs, xposedService, address, name, images, clearedImages)
-    }
-
-    fun savePodImageBytes(address: String, name: String, images: Map<PodImageResource, ByteArray>) {
-        earphonePrefs.value = PodImagePrefs.saveImageBytes(context, prefs, xposedService, address, name, images)
-    }
-
     fun restartScopes(packages: List<String>) {
         if (packages.isEmpty() || restartingScopes) return
         restartingScopes = true
@@ -668,12 +686,6 @@ fun MainUI(
                 tabs = tabs,
                 selectedTab = selectedTab,
                 onTabSelected = { selectedTab = it },
-                floatingBottomBar = floatingBottomBar.value,
-                blurBottomBar = blurBottomBar.value,
-                backdrop = backdrop,
-                backgroundColor = backgroundColor,
-                overlayBottomBar = overlayBottomBar,
-                pageBottomContentPadding = pageBottomContentPadding,
                 xposedService = xposedService,
                 bluetoothServiceResponsive = bluetoothServiceResponsive,
                 bluetoothEnabled = bluetoothState.enabled,
@@ -699,6 +711,7 @@ fun MainUI(
                     displayCapabilities.customEqSupported,
                 dualDeviceSupported = displayCapabilities.dualDeviceSupported,
                 onOpenEqualizer = { backStack.add(Screen.Equalizer) },
+                onOpenMoreFeatures = { backStack.add(Screen.MoreEarphoneFeatures) },
                 displayDualDeviceConnection = displayDualDeviceConnection,
                 onDualDeviceConnectionChange = { setDualDeviceConnection(it) },
                 spatialAudioSupported = displayCapabilities.spatialAudioSupported,
@@ -736,6 +749,12 @@ fun MainUI(
                 onFocusNotificationChange = {
                     focusNotification.value = it
                     ConfigManager.updateFocusNotification(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
+                },
+                focusNotificationQuickActions = focusNotificationQuickActions,
+                onFocusNotificationQuickActionsChange = {
+                    focusNotificationQuickActions.value = it
+                    ConfigManager.updateFocusNotificationQuickActions(prefs, xposedService, it)
                     broadcastConfigChanged(context, "com.xiaomi.bluetooth")
                 },
                 islandShowTimings = islandShowTimings,
@@ -797,108 +816,52 @@ fun MainUI(
                 onRestartScopes = { restartScopes(it) },
                 onBackToDevicePicker = { backToDevicePicker() },
                 onOpenSystemHeadsetSettings = { openSystemHeadsetSettings() },
-                onSavePodImages = { address, name, images, clearedImages ->
-                    savePodImages(address, name, images, clearedImages)
-                },
-                onSavePodImageBytes = { address, name, images -> savePodImageBytes(address, name, images) },
             )
         }
         entry<Screen.About> {
-            val aboutScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = stringResource(R.string.about),
-                        largeTitle = stringResource(R.string.about),
-                        scrollBehavior = aboutScrollBehavior,
-                        navigationIcon = {
-                            IconButton(onClick = { backStack.removeLast() }) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
-                            }
-                        }
-                    )
-                }
+            AppearanceDetailScaffold(
+                title = stringResource(R.string.about),
+                onBack = { backStack.removeLast() },
+                scrollBehavior = MiuixScrollBehavior(),
             ) { padding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(backgroundColor)
-                        .padding(padding),
-                ) {
-                    AboutPage(
-                        modifier = Modifier
-                            .overScrollVertical()
-                            .nestedScroll(aboutScrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(bottom = pageBottomContentPadding),
-                    )
-                }
+                AboutPage(
+                    modifier = Modifier.overScrollVertical(),
+                    contentPadding = PaddingValues(
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + pageBottomContentPadding,
+                    ),
+                )
             }
         }
         entry<Screen.Theme> {
-            val themeScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = stringResource(R.string.theme_title),
-                        largeTitle = stringResource(R.string.theme_title),
-                        scrollBehavior = themeScrollBehavior,
-                        navigationIcon = {
-                            IconButton(onClick = { backStack.removeLast() }) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
-                            }
-                        }
-                    )
-                }
-            ) { padding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(backgroundColor)
-                        .padding(padding),
-                ) {
-                    ThemeSettingsPage(
-                        modifier = Modifier
-                            .overScrollVertical()
-                            .nestedScroll(themeScrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(bottom = pageBottomContentPadding),
-                        themeMode = themeMode,
-                        onThemeModeChange = onThemeModeChange,
-                        accentMode = accentMode,
-                        onAccentModeChange = onAccentModeChange,
-                        floatingBottomBar = floatingBottomBar,
-                        onFloatingBottomBarChange = onFloatingBottomBarChange,
-                        blurBottomBar = blurBottomBar,
-                        onBlurBottomBarChange = onBlurBottomBarChange,
-                    )
-                }
-            }
+            ThemeSettingsPage(
+                themeMode = themeMode.value,
+                onThemeModeChange = onThemeModeChange,
+                monetEnabled = accentMode.value == 1,
+                onMonetChange = { onAccentModeChange(if (it) 1 else 0) },
+                onBack = { backStack.removeLast() },
+                onOpenBlur = { backStack.add(Screen.BlurEffects) },
+                onOpenWallpaper = { backStack.add(Screen.Wallpaper) },
+            )
+        }
+        entry<Screen.BlurEffects> {
+            BlurEffectSettingsPage(onBack = { backStack.removeLast() })
+        }
+        entry<Screen.Wallpaper> {
+            WallpaperSettingsPage(onBack = { backStack.removeLast() })
         }
         entry<Screen.LeAudio> {
-            val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = stringResource(R.string.le_audio_title),
-                        largeTitle = stringResource(R.string.le_audio_title),
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = {
-                            IconButton(onClick = { backStack.removeLast() }) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
-                            }
-                        },
-                    )
-                },
+            AppearanceDetailScaffold(
+                title = stringResource(R.string.le_audio_title),
+                onBack = { backStack.removeLast() },
+                scrollBehavior = MiuixScrollBehavior(),
             ) { padding ->
                 LeAudioSettingsPage(
                     modifier = Modifier
-                        .background(backgroundColor)
-                        .overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        .overScrollVertical(),
                     contentPadding = PaddingValues(
                         top = padding.calculateTopPadding(),
-                        bottom = pageBottomContentPadding,
+                        bottom = padding.calculateBottomPadding() + pageBottomContentPadding,
                     ),
                     config = leAudioConfig.value,
                     onConfigChange = {
@@ -909,31 +872,82 @@ fun MainUI(
                 )
             }
         }
-        entry<Screen.Equalizer> {
-            val equalizerScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = stringResource(R.string.eq_preset_title),
-                        largeTitle = stringResource(R.string.eq_preset_title),
-                        scrollBehavior = equalizerScrollBehavior,
-                        navigationIcon = {
-                            IconButton(onClick = { backStack.removeLast() }) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
-                            }
+        entry<Screen.MoreEarphoneFeatures> {
+            EarphoneSubpageScaffold(R.string.earphone_more_features, onBack = { backStack.removeLast() }) { padding ->
+                val address = connectedDeviceAddress
+                if (!hookConnected.value || address.isBlank()) {
+                    CalibrationUnavailable(padding)
+                } else {
+                    MoreEarphoneFeaturesPage(
+                        contentPadding = padding,
+                        capability = displayCapabilities.calibration,
+                        address = address,
+                        name = displayTitle,
+                        productId = remember(address, productId.value, displayTitle) {
+                            PodArtworkDownload.identifyModel(context, productId.value, displayTitle)
                         },
+                        color = artworkColor,
+                        artworkPicker = artworkPicker,
+                        earphone = earphonePrefs.value.firstOrNull { it.address.equals(address, ignoreCase = true) },
+                        onOpenFitTest = { backStack.add(Screen.FitTest(address)) },
+                        onOpenHearing = { backStack.add(Screen.Hearing(address)) },
                     )
-                },
+                }
+            }
+        }
+        entry<Screen.FitTest> { route ->
+            val state = calibrationSnapshot.second.takeIf {
+                hookConnected.value && connectedDeviceAddress == route.address &&
+                    calibrationSnapshot.first == route.address
+            }
+            DisposableEffect(route.address) {
+                onDispose { sendCalibrationCommand(context, route.address, CalibrationCommand.CANCEL) }
+            }
+            EarphoneSubpageScaffold(R.string.fit_detection_title, onBack = { backStack.removeLast() }) { padding ->
+                if (state == null) {
+                    CalibrationUnavailable(padding)
+                } else {
+                    FitTestPage(
+                        contentPadding = padding,
+                        state = state,
+                        supported = displayCapabilities.calibration.fitDetection,
+                        onStart = { sendCalibrationCommand(context, route.address, CalibrationCommand.START_FIT) },
+                        onCancel = { sendCalibrationCommand(context, route.address, CalibrationCommand.CANCEL) },
+                    )
+                }
+            }
+        }
+        entry<Screen.Hearing> { route ->
+            val state = calibrationSnapshot.second.takeIf {
+                hookConnected.value && connectedDeviceAddress == route.address &&
+                    calibrationSnapshot.first == route.address
+            }
+            EarphoneSubpageScaffold(R.string.hearing_title, onBack = { backStack.removeLast() }) { padding ->
+                if (state == null) {
+                    CalibrationUnavailable(padding)
+                } else {
+                    HearingDevicePage(
+                        address = route.address,
+                        state = state,
+                        capability = displayCapabilities.calibration,
+                        contentPadding = padding,
+                    )
+                }
+            }
+        }
+        entry<Screen.Equalizer> {
+            AppearanceDetailScaffold(
+                title = stringResource(R.string.eq_preset_title),
+                onBack = { backStack.removeLast() },
+                scrollBehavior = MiuixScrollBehavior(),
             ) { padding ->
                 EqualizerPage(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(backgroundColor)
-                        .overScrollVertical()
-                        .nestedScroll(equalizerScrollBehavior.nestedScrollConnection),
+                        .overScrollVertical(),
                     contentPadding = PaddingValues(
                         top = padding.calculateTopPadding(),
-                        bottom = pageBottomContentPadding,
+                        bottom = padding.calculateBottomPadding() + pageBottomContentPadding,
                     ),
                     builtInPresets = displayCapabilities.eqPresets,
                     devicePresets = eqDevicePresets.value,
@@ -948,46 +962,56 @@ fun MainUI(
             }
         }
         entry<Screen.RfcommDebug> {
-            val rfcommScrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
             var clearRfcommLogsRequest by remember { mutableIntStateOf(0) }
 
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = "RFCOMM 调试",
-                        largeTitle = "RFCOMM 调试",
-                        scrollBehavior = rfcommScrollBehavior,
-                        navigationIcon = {
-                            IconButton(onClick = { backStack.removeLast() }) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { clearRfcommLogsRequest++ }) {
-                                Icon(imageVector = MiuixIcons.Delete, contentDescription = "Clear logs")
-                            }
-                        }
-                    )
-                }
+            AppearanceDetailScaffold(
+                title = "RFCOMM 调试",
+                onBack = { backStack.removeLast() },
+                scrollBehavior = MiuixScrollBehavior(),
+                actions = {
+                    GlassIconButton(onClick = { clearRfcommLogsRequest++ }) {
+                        Icon(imageVector = MiuixIcons.Delete, contentDescription = "Clear logs")
+                    }
+                },
             ) { padding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(backgroundColor)
-                        .padding(padding),
-                ) {
-                    RfcommDebugPage(
-                        modifier = Modifier.nestedScroll(rfcommScrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(0.dp),
-                        clearRequest = clearRfcommLogsRequest,
-                    )
-                }
+                RfcommDebugPage(contentPadding = padding, clearRequest = clearRfcommLogsRequest)
             }
         }
     }
 
+    val appearance = LocalAppearance.current
+    val transition = remember(appearance) {
+        navDirectionalTransition(
+            push = NavTransitions.MiuixDefault,
+            pop = NavTransitions.MiuixDefault,
+            predictivePop = navGraphicsTransition { scope ->
+                val depth = scope.relativeDepth
+                val width = scope.layoutSize.width.toFloat()
+                val direction = if (scope.layoutDirection == LayoutDirection.Rtl) -1f else 1f
+                if (depth <= 0f) {
+                    val progress = (-depth).coerceIn(0f, 1f)
+                    val fraction = appearance.backDistance.coerceAtLeast(1) / 100f
+                    val release = scope.gesture?.progress ?: 0f
+                    // Keep the release position continuous while the page settles offscreen.
+                    val distance = if (scope.settle?.phase == NavSettlePhase.Commit) {
+                        val finish = ((progress - release) / (1f - release).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+                        progress * fraction + finish * (1f - fraction)
+                    } else {
+                        progress * fraction
+                    }
+                    translationX = (direction * width * distance).roundToInt().toFloat()
+                } else {
+                    val covered = depth.coerceIn(0f, 1f)
+                    translationX = -direction * width * covered * 0.025f
+                    scaleX = 1f - covered * 0.035f
+                    scaleY = scaleX
+                }
+            },
+        )
+    }
     NavDisplay(
         backStack = backStack,
+        transition = transition,
         onBack = {
             if (backStack.size > 1) {
                 backStack.removeLast()
@@ -998,9 +1022,6 @@ fun MainUI(
         content = navContent,
     )
 }
-
-@Composable
-fun appBackground(): Color = MiuixTheme.colorScheme.surface
 
 private data class BluetoothSummary(
     val enabled: Boolean,

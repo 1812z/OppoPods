@@ -9,9 +9,10 @@ composeBom = "2026.09.00"
 kotlinxSerializationJson = "1.11.0"
 libxposedApi = "102.0.0"
 libxposedService = "102.0.0"
-miuix = "0.9.4"
+miuix = "0.9.5-beta04"
 miuixNav = "0.9.4"
 junit = "4.13.2"
+json = "20240303"
 
 [plugins]
 agp-app = { id = "com.android.application", version.ref = "agp" }
@@ -39,5 +40,7 @@ miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuixNa
 miuix-preference = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-android", version.ref = "miuix" }
 miuix-icons = { group = "top.yukonga.miuix.kmp", name = "miuix-icons-android", version.ref = "miuix" }
 miuix-blur = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", version.ref = "miuix" }
+miuix-glass = { group = "top.yukonga.miuix.kmp", name = "miuix-glass-android", version.ref = "miuix" }
 focus-api = { group = "com.xzakota.hyper.notification", name = "focus-api", version.ref = "focusApi" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+json = { module = "org.json:json", version.ref = "json" }

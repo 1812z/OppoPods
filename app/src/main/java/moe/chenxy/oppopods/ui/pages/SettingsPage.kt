@@ -16,22 +16,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.artwork.ui.AutoArtworkDownloadPreference
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.ui.AppLocale
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
+import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import moe.chenxy.oppopods.ui.components.AppearanceDropdown
+import moe.chenxy.oppopods.ui.components.AppearanceMultiDropdown
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
@@ -49,6 +49,8 @@ fun SettingsPage(
     onIslandModeChange: (Int) -> Unit = {},
     focusNotification: MutableState<Boolean> = mutableStateOf(true),
     onFocusNotificationChange: (Boolean) -> Unit = {},
+    focusNotificationQuickActions: MutableState<Boolean> = mutableStateOf(true),
+    onFocusNotificationQuickActionsChange: (Boolean) -> Unit = {},
     islandShowTimings: MutableState<Set<Int>> = mutableStateOf(emptySet()),
     onIslandShowTimingsChange: (Set<Int>) -> Unit = {},
     appLanguage: MutableState<Int> = mutableStateOf(AppLocale.SYSTEM),
@@ -90,22 +92,16 @@ fun SettingsPage(
         ConfigManager.ISLAND_SHOW_TIMING_REMOVED to stringResource(R.string.island_show_timing_removed),
         ConfigManager.ISLAND_SHOW_TIMING_IN_CASE to stringResource(R.string.island_show_timing_in_case),
     )
-    val islandShowTimingEntries = remember(islandShowTimings.value, islandShowTimingOptions) {
-        listOf(
-            DropdownEntry(
-                items = islandShowTimingOptions.map { (value, text) ->
-                    DropdownItem(
-                        text = text,
-                        selected = value in islandShowTimings.value,
-                        onClick = {
-                            val selected = islandShowTimings.value
-                            onIslandShowTimingsChange(
-                                if (value in selected) selected - value else selected + value
-                            )
-                        },
-                    )
-                }
-            )
+    val islandShowTimingItems = islandShowTimingOptions.map { (value, text) ->
+        DropdownItem(
+            text = text,
+            selected = value in islandShowTimings.value,
+            onClick = {
+                val selected = islandShowTimings.value
+                onIslandShowTimingsChange(
+                    if (value in selected) selected - value else selected + value
+                )
+            },
         )
     }
     val notificationClickActionValues = listOf(
@@ -132,20 +128,14 @@ fun SettingsPage(
         ConfigManager.MILINK_CARD_GAME_MODE to stringResource(R.string.game_mode),
         ConfigManager.MILINK_CARD_SPATIAL_AUDIO to stringResource(R.string.spatial_audio),
     )
-    val milinkCardFeatureEntries = remember(milinkCardFeatures.value, milinkCardFeatureOptions) {
-        listOf(
-            DropdownEntry(
-                items = milinkCardFeatureOptions.map { (value, text) ->
-                    DropdownItem(
-                        text = text,
-                        selected = value in milinkCardFeatures.value,
-                        onClick = {
-                            val selected = milinkCardFeatures.value
-                            onMilinkCardFeaturesChange(if (value in selected) selected - value else selected + value)
-                        },
-                    )
-                }
-            )
+    val milinkCardFeatureItems = milinkCardFeatureOptions.map { (value, text) ->
+        DropdownItem(
+            text = text,
+            selected = value in milinkCardFeatures.value,
+            onClick = {
+                val selected = milinkCardFeatures.value
+                onMilinkCardFeaturesChange(if (value in selected) selected - value else selected + value)
+            },
         )
     }
     LazyColumn(
@@ -158,7 +148,7 @@ fun SettingsPage(
         ),
     ) {
         item {
-            Card {
+            AppearanceCard {
                 BasicComponent(
                     title = stringResource(R.string.theme_title),
                     summary = stringResource(R.string.theme_color_summary),
@@ -174,15 +164,15 @@ fun SettingsPage(
         }
 
         item {
-            Card(modifier = Modifier.padding(top = 12.dp)) {
-                OverlayDropdownPreference(
+            AppearanceCard(modifier = Modifier.padding(top = 12.dp)) {
+                AppearanceDropdown(
                     title = stringResource(R.string.language),
                     summary = stringResource(R.string.language_summary),
                     items = languageOptions,
                     selectedIndex = appLanguage.value.coerceIn(languageOptions.indices),
                     onSelectedIndexChange = { onAppLanguageChange(it) }
                 )
-                OverlayDropdownPreference(
+                AppearanceDropdown(
                     title = stringResource(R.string.log_level),
                     summary = stringResource(R.string.log_level_summary),
                     items = logLevelOptions,
@@ -199,12 +189,18 @@ fun SettingsPage(
         }
 
         item {
+            AppearanceCard(modifier = Modifier.padding(top = 12.dp)) {
+                AutoArtworkDownloadPreference()
+            }
+        }
+
+        item {
             val expandSpec: FiniteAnimationSpec<IntSize> =
                 folmeSpring(damping = 0.9f, response = 0.3f)
             val shrinkSpec: FiniteAnimationSpec<IntSize> =
                 folmeSpring(damping = 1.0f, response = 0.3f)
 
-            Card(modifier = Modifier.padding(top = 12.dp)) {
+            AppearanceCard(modifier = Modifier.padding(top = 12.dp)) {
                 SwitchPreference(
                     title = stringResource(R.string.focus_notification),
                     summary = stringResource(R.string.focus_notification_summary),
@@ -223,7 +219,12 @@ fun SettingsPage(
                     ) + fadeOut(animationSpec = tween(120)),
                 ) {
                     Column {
-                        OverlayDropdownPreference(
+                        SwitchPreference(
+                            title = stringResource(R.string.focus_notification_quick_actions),
+                            checked = focusNotificationQuickActions.value,
+                            onCheckedChange = onFocusNotificationQuickActionsChange,
+                        )
+                        AppearanceDropdown(
                             title = stringResource(R.string.notification_click_action),
                             summary = stringResource(R.string.notification_click_action_summary),
                             items = notificationClickActionOptions,
@@ -241,7 +242,7 @@ fun SettingsPage(
                                 shrinkTowards = Alignment.Top,
                             ) + fadeOut(animationSpec = tween(120)),
                         ) {
-                            OverlayDropdownPreference(
+                            AppearanceDropdown(
                                 title = stringResource(R.string.more_click_action),
                                 summary = stringResource(R.string.more_click_action_summary),
                                 items = moreClickActionOptions,
@@ -251,7 +252,7 @@ fun SettingsPage(
                         }
                     }
                 }
-                OverlayDropdownPreference(
+                AppearanceDropdown(
                     title = stringResource(R.string.island_mode),
                     summary = stringResource(R.string.island_mode_summary),
                     items = islandModeOptions,
@@ -259,11 +260,10 @@ fun SettingsPage(
                     onSelectedIndexChange = { onIslandModeChange(islandModeValues[it]) }
                 )
                 if (islandMode.value == ConfigManager.ISLAND_MODE_MODULE) {
-                    OverlayDropdownPreference(
+                    AppearanceMultiDropdown(
                         title = stringResource(R.string.island_show_timing),
                         summary = stringResource(R.string.island_show_timing_summary),
-                        entries = islandShowTimingEntries,
-                        collapseOnSelection = false,
+                        items = islandShowTimingItems,
                     )
                 }
                 SwitchPreference(
@@ -271,11 +271,10 @@ fun SettingsPage(
                     checked = autoGameMode.value,
                     onCheckedChange = { onAutoGameModeChange(it) }
                 )
-                OverlayDropdownPreference(
+                AppearanceMultiDropdown(
                     title = stringResource(R.string.milink_card_features),
                     summary = stringResource(R.string.milink_card_features_summary),
-                    entries = milinkCardFeatureEntries,
-                    collapseOnSelection = false,
+                    items = milinkCardFeatureItems,
                 )
                 BasicComponent(
                     title = stringResource(R.string.fake_device_id),
@@ -292,7 +291,7 @@ fun SettingsPage(
         }
 
         item {
-            Card(modifier = Modifier.padding(top = 12.dp)) {
+            AppearanceCard(modifier = Modifier.padding(top = 12.dp)) {
                 BasicComponent(
                     title = stringResource(R.string.le_audio_title),
                     summary = stringResource(R.string.le_audio_summary),
@@ -305,7 +304,7 @@ fun SettingsPage(
         }
 
         item {
-            Card(modifier = Modifier.padding(top = 12.dp)) {
+            AppearanceCard(modifier = Modifier.padding(top = 12.dp)) {
                 BasicComponent(
                     title = stringResource(R.string.about),
                     summary = "OppoPods-Enhanced",

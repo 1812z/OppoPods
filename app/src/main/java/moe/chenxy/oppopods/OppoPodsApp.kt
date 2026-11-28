@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
+import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.artwork.PodImagePrefs
 import java.util.concurrent.CopyOnWriteArraySet
 
 class OppoPodsApp : Application(), XposedServiceHelper.OnServiceListener {
@@ -15,6 +17,7 @@ class OppoPodsApp : Application(), XposedServiceHelper.OnServiceListener {
     override fun onServiceBind(service: XposedService) {
         Log.d(TAG, "LSPosed service bound api=${service.apiVersion} framework=${service.frameworkName}/${service.frameworkVersionCode}")
         xposedService = service
+        PodImagePrefs.syncToService(getSharedPreferences(ConfigManager.PREFS_NAME, MODE_PRIVATE), service)
         notifyListeners(service)
     }
 
