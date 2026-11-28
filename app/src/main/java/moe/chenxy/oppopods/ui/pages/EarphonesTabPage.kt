@@ -15,6 +15,7 @@ import moe.chenxy.oppopods.pods.NoiseControlMode
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import java.io.File
 
 @Composable
 internal fun EarphonesTabPage(
@@ -42,6 +43,8 @@ internal fun EarphonesTabPage(
     spatialSoundSupported: Boolean,
     adaptiveModeEnabled: Boolean,
     boxImagePath: String?,
+    modelFile: File?,
+    artworkActive: Boolean,
     connectedDeviceAddress: String,
     connectingDeviceAddress: String?,
     showConnectErrorDialog: Boolean,
@@ -88,6 +91,8 @@ internal fun EarphonesTabPage(
                 spatialSoundSupported = spatialSoundSupported,
                 adaptiveModeEnabled = adaptiveModeEnabled,
                 boxImagePath = boxImagePath,
+                modelFile = modelFile,
+                artworkActive = artworkActive && showEarphoneDetail,
             )
         } else {
             DevicePickerPage(

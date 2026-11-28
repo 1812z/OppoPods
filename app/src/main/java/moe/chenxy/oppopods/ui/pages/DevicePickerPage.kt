@@ -53,15 +53,13 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import moe.chenxy.oppopods.ui.components.AppearanceButton
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 @SuppressLint("MissingPermission")
 @Composable
@@ -123,7 +121,7 @@ fun DevicePickerPage(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.bt_permission_required))
                 Spacer(Modifier.height(16.dp))
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.grant_permission),
                     onClick = {
                         permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
@@ -216,7 +214,7 @@ fun DevicePickerPage(
         show = showMacDialog.value,
         onDismissRequest = { showMacDialog.value = false },
     ) {
-        TextField(
+        AppearanceTextField(
             value = macInput,
             onValueChange = { macInput = it.uppercase() },
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
@@ -225,13 +223,13 @@ fun DevicePickerPage(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.cancel),
                 onClick = { showMacDialog.value = false },
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(4.dp))
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.connect),
                 onClick = {
                     val mac = macInput.trim()
@@ -249,15 +247,14 @@ fun DevicePickerPage(
         }
     }
 
-    WindowDialog(
+    AppearanceDialog(
         title = stringResource(R.string.connect_failed),
         show = showConnectError,
         onDismissRequest = onDismissConnectError,
     ) {
-        val dismiss = LocalDismissState.current
-        TextButton(
+        AppearanceButton(
             text = stringResource(R.string.confirm),
-            onClick = { dismiss?.invoke() },
+            onClick = onDismissConnectError,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.textButtonColorsPrimary(),
         )

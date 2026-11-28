@@ -34,6 +34,7 @@ import moe.chenxy.oppopods.pods.DeviceModelRegistry
 internal object PodArtworkDownload {
     const val ACTION_AUTO_DOWNLOAD = "chen.action.oppopods.download_pod_artwork"
     private const val AUTO_DOWNLOAD_PREF = "auto_pod_artwork_download"
+    private const val MODEL_RETRY_DELAY_MS = 60L * 60 * 1000
     private val productIdPattern = Regex("[0-9A-Fa-f]{6}")
 
     enum class Status { WAITING, DOWNLOADING, DONE, FAILED }
@@ -92,19 +93,25 @@ internal object PodArtworkDownload {
     ) {
         val key = address.uppercase()
         if (!BluetoothAdapter.checkBluetoothAddress(key) || !productIdPattern.matches(productId)) return
-        if (!manual && !needsAutomaticDownload(context, key, connectedAt)) return
+        val reportedColor = color?.takeIf { it in 0..15 }
+        if (!manual && !needsAutomaticDownload(context, key, productId, reportedColor, connectedAt)) return
         val scheduler = scheduler(context)
         val id = jobId(key)
         val component = ComponentName(context, PodArtworkDownloadService::class.java)
         scheduler.getPendingJob(id)?.let { pending ->
-            if (pending.service == component) return
+            if (pending.service == component) {
+                val pendingColor = pending.extras.getInt("color", -1)
+                val modelChanged = !productId.equals(pending.extras.getString("product_id"), ignoreCase = true)
+                val colorChanged = reportedColor != null && reportedColor != pendingColor
+                if (pending.extras.getBoolean("manual") || (!manual && !modelChanged && !colorChanged)) return
+            }
             scheduler.cancel(id)
         }
         val extras = PersistableBundle().apply {
             putString("address", key)
             putString("name", name)
             putString("product_id", productId)
-            putInt("color", color ?: -1)
+            putInt("color", reportedColor ?: -1)
             putBoolean("manual", manual)
             putLong("connected_at", connectedAt)
             putLong("requested_at", System.currentTimeMillis())
@@ -136,11 +143,33 @@ internal object PodArtworkDownload {
 
     fun prefs(context: Context) = context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE)
 
-    private fun needsAutomaticDownload(context: Context, address: String, connectedAt: Long): Boolean {
+    private fun needsAutomaticDownload(
+        context: Context,
+        address: String,
+        productId: String,
+        color: Int?,
+        connectedAt: Long,
+    ): Boolean {
         val prefs = prefs(context)
         if (!isAutoEnabled(context) || connectedAt <= PodImagePrefs.clearedAt(prefs, address)) return false
         val saved = PodImagePrefs.find(prefs, address)
-        return PodImageResource.entries.any { saved?.hasImage(it) != true }
+        return needsImages(saved) ||
+            (saved?.modelFile(productId, color) == null && canTryModel(context, productId, color ?: defaultColor(productId)))
+    }
+
+    private fun needsImages(saved: EarphonePref?): Boolean =
+        PodImageResource.entries.any { saved?.hasImage(it) != true }
+
+    private fun defaultColor(productId: String): Int = when (productId.uppercase()) {
+        "067410", "06C010" -> 3
+        else -> 1
+    }
+
+    private fun modelRetryPrefs(context: Context) = context.getSharedPreferences("pod_model_retry", Context.MODE_PRIVATE)
+
+    private fun canTryModel(context: Context, productId: String, color: Int): Boolean {
+        val lastAttempt = modelRetryPrefs(context).getLong("${productId.uppercase()}_$color", 0L)
+        return System.currentTimeMillis() - lastAttempt !in 0L until MODEL_RETRY_DELAY_MS
     }
 
     private fun scheduler(context: Context) = requireNotNull(context.getSystemService(JobScheduler::class.java))
@@ -159,29 +188,57 @@ internal object PodArtworkDownload {
         requestedAt: Long,
     ): Status? = withContext(Dispatchers.IO) {
         val client = HeyMelodyArtworkClient(network)
-        val modelDefault = when (productId.uppercase()) {
-            "067410", "06C010" -> 3
-            else -> 1
-        }
-        val colors = (listOf(preferredColor, modelDefault, 1, 2, 3, 0, 4, 5, 6, 7)).filter { it in 0..15 }.distinct()
         val prefs = prefs(context)
+        fun stillRequested(): Boolean {
+            ensureActive()
+            val clearedAt = PodImagePrefs.clearedAt(prefs, address)
+            return requestedAt > clearedAt && (manual || (connectedAt > clearedAt && isAutoEnabled(context)))
+        }
+
+        if (!stillRequested()) return@withContext null
+        val saved = PodImagePrefs.find(prefs, address)
+        val shouldDownloadImages = manual || needsImages(saved)
+        val reportedColor = preferredColor.takeIf { it in 0..15 }
+        val modelDefault = defaultColor(productId)
+        val colors = listOfNotNull(reportedColor, modelDefault, 1, 2, 3, 0, 4, 5, 6, 7).distinct()
         val temp = File.createTempFile("earphone-artwork-", ".zip", context.cacheDir)
         try {
-            for (color in colors) {
-                ensureActive()
-                if (!manual && !needsAutomaticDownload(context, address, connectedAt)) return@withContext null
-                val images = client.downloadImages(productId, color, temp) ?: continue
-                ensureActive()
-                if (!manual && !needsAutomaticDownload(context, address, connectedAt)) return@withContext null
-                if (PodImagePrefs.clearedAt(prefs, address) >= requestedAt) return@withContext null
-                PodImagePrefs.saveImageBytes(
-                    context, prefs, OppoPodsApp.xposedService, address, name, images,
-                    onlyMissing = !manual,
-                    requestedAt = requestedAt,
-                )
-                return@withContext Status.DONE
+            var downloadedColor: Int? = null
+            if (shouldDownloadImages) {
+                for (color in colors) {
+                    if (!stillRequested()) return@withContext null
+                    val images = client.downloadImages(productId, color, temp) ?: continue
+                    if (!stillRequested()) return@withContext null
+                    PodImagePrefs.saveImageBytes(
+                        context, prefs, OppoPodsApp.xposedService, address, name, images,
+                        onlyMissing = !manual,
+                        requestedAt = requestedAt,
+                    )
+                    downloadedColor = color
+                    break
+                }
             }
-            Status.FAILED
+
+            val modelColor = reportedColor ?: downloadedColor ?: modelDefault
+            var modelSaved = false
+            if (manual || (saved?.modelFile(productId, reportedColor) == null && canTryModel(context, productId, modelColor))) {
+                if (!stillRequested()) return@withContext null
+                val model = client.downloadModel(productId, modelColor, temp)
+                if (!stillRequested()) return@withContext null
+                val retryKey = "${productId.uppercase()}_$modelColor"
+                if (model != null) {
+                    modelSaved = PodImagePrefs.saveModel(context, prefs, address, name, productId, modelColor, model, requestedAt)
+                    modelRetryPrefs(context).edit().remove(retryKey).apply()
+                } else {
+                    modelRetryPrefs(context).edit().putLong(retryKey, System.currentTimeMillis()).apply()
+                }
+            }
+            if (!stillRequested()) return@withContext null
+            when {
+                downloadedColor != null || modelSaved -> Status.DONE
+                shouldDownloadImages -> Status.FAILED
+                else -> null
+            }
         } finally {
             temp.delete()
         }

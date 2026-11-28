@@ -25,12 +25,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.window.WindowDialog
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 
 @SuppressLint("MissingPermission")
 @Composable
@@ -53,7 +53,7 @@ fun LeAudioDevicesDialog(
                 .sortedWith(compareBy({ it.second }, { it.first }))
         }.getOrDefault(emptyList())
     }
-    WindowDialog(
+    AppearanceDialog(
         title = stringResource(R.string.le_audio_devices),
         show = show,
         onDismissRequest = onDismissRequest,
@@ -61,7 +61,7 @@ fun LeAudioDevicesDialog(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.le_audio_devices_hint))
             if (!granted) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.le_audio_devices_permission),
                     onClick = { permission.launch(Manifest.permission.BLUETOOTH_CONNECT) },
                     modifier = Modifier.fillMaxWidth(),
@@ -94,12 +94,12 @@ fun LeAudioDevicesDialog(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.cancel),
                     onClick = onDismissRequest,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.le_audio_devices_save),
                     onClick = { onSave(selected) },
                     modifier = Modifier.weight(1f),

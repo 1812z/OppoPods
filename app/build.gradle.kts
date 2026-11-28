@@ -110,6 +110,11 @@ dependencies {
     implementation(libs.miuix.glass)
     implementation(libs.miuix.nav)
 
+    // Earbud model rendering
+    implementation(libs.filament)
+    implementation(libs.gltfio)
+    implementation(libs.filament.utils)
+
     // HyperOS Focus Island API
     implementation(libs.focus.api)
 

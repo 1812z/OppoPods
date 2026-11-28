@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +44,7 @@ import moe.chenxy.oppopods.utils.miuiStrongToast.data.OppoPodsAction
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val MAX_LOGS = 300
@@ -142,7 +142,7 @@ fun RfcommDebugPage(
                 onValueChange = { hexInput = it.uppercase() },
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            AppearanceButton(
                 text = "发送",
                 onClick = {
                     context.sendRfcommDebugBroadcast(OppoPodsAction.ACTION_RFCOMM_DEBUG_SEND) {
@@ -234,31 +234,17 @@ private fun HexInputField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BasicTextField(
+    AppearanceTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier
-            .heightIn(min = 44.dp)
-            .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        textStyle = androidx.compose.ui.text.TextStyle(
-            color = MiuixTheme.colorScheme.onSurface,
+        modifier = modifier.heightIn(min = 44.dp),
+        label = "HEX",
+        useLabelAsPlaceholder = true,
+        textStyle = MiuixTheme.textStyles.main.copy(
             fontSize = 14.sp,
             fontFamily = FontFamily.Monospace,
         ),
         singleLine = true,
-        decorationBox = { innerTextField ->
-            Box(contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = "HEX",
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        fontSize = 14.sp,
-                    )
-                }
-                innerTextField()
-            }
-        },
     )
 }
 

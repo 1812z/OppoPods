@@ -37,14 +37,14 @@ import moe.chenxy.oppopods.artwork.PodImageResource
 import moe.chenxy.oppopods.pods.DeviceModelRegistry
 import moe.chenxy.oppopods.artwork.MelodyImageCandidate
 import moe.chenxy.oppopods.artwork.MelodyArtworkImporter
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -72,7 +72,7 @@ internal fun MelodyImageImportDialog(
         loading = false
     }
 
-    OverlayDialog(
+    AppearanceDialog(
         title = stringResource(R.string.import_melody_images),
         summary = targetName.takeIf { it.isNotBlank() },
         show = true,
@@ -115,16 +115,16 @@ internal fun MelodyImageImportDialog(
             }
             if (importFailed) Text(stringResource(R.string.earphone_artwork_save_failed))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.cancel),
                     onClick = onDismissRequest,
                     enabled = !importing && !saving,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.import_melody_images_action),
-                    onClick = {
-                        val candidate = selected ?: return@TextButton
+                    onClick = importImages@{
+                        val candidate = selected ?: return@importImages
                         importing = true
                         importFailed = false
                         scope.launch {

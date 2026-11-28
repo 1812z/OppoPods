@@ -15,16 +15,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.DpSize
 import moe.chenxy.oppopods.ui.LocalAppearance
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
-import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
@@ -81,54 +76,4 @@ internal fun AppearanceMultiDropdown(title: String, summary: String, items: List
             }
         }
     }
-}
-
-@Composable
-internal fun AppearanceDialog(
-    show: Boolean,
-    onDismissRequest: () -> Unit,
-    title: String,
-    summary: String? = null,
-    content: @Composable () -> Unit,
-) {
-    val backdrop = appearanceBackdrop()
-    val glass = LocalAppearance.current.interfaceGlass
-    GlassDialog(
-        show = show,
-        title = title,
-        summary = summary,
-        onDismissRequest = onDismissRequest,
-        backdrop = backdrop,
-        material = appearanceMaterial(GlassDialogDefaults.material(), glass),
-        stroke = GlassDialogDefaults.stroke().takeIf { backdrop != null },
-        renderInRootScaffold = false,
-        content = content,
-    )
-}
-
-@Composable
-internal fun AppearanceBottomSheet(
-    show: Boolean,
-    onDismissRequest: () -> Unit,
-    insideMargin: DpSize,
-    startAction: @Composable () -> Unit,
-    title: String?,
-    endAction: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    val backdrop = appearanceBackdrop()
-    val glass = LocalAppearance.current.interfaceGlass
-    GlassBottomSheet(
-        show = show,
-        onDismissRequest = onDismissRequest,
-        insideMargin = insideMargin,
-        startAction = startAction,
-        endAction = endAction,
-        title = title,
-        backdrop = backdrop,
-        material = appearanceMaterial(GlassBottomSheetDefaults.material(), glass),
-        stroke = GlassBottomSheetDefaults.stroke().takeIf { backdrop != null },
-        renderInRootScaffold = false,
-        content = content,
-    )
 }

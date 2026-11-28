@@ -158,7 +158,19 @@ internal fun AppearanceCard(
 ) {
     val appearance = LocalAppearance.current
     val glass = appearance.cardGlass
-    val backdrop = LocalWallpaperBackdrop.current.takeIf { glass.enabled }
+    val modalGlass = LocalModalGlassEnabled.current
+    if (modalGlass == true) {
+        Card(
+            modifier = modifier,
+            colors = colors.copy(color = modalCardFill()),
+            pressFeedbackType = pressFeedbackType,
+            showIndication = showIndication,
+            onClick = onClick,
+            content = content,
+        )
+        return
+    }
+    val backdrop = LocalWallpaperBackdrop.current.takeIf { glass.enabled && modalGlass == null }
     if (backdrop == null) {
         Card(
             modifier = modifier,

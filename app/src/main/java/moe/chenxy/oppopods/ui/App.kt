@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.ui.components.AppearanceModalHost
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -38,15 +39,17 @@ fun App(
     AppLocale.Provider(language = appLanguage.value) {
         CompositionLocalProvider(LocalAppearance provides appearance, LocalAppWallpaper provides wallpaper) {
             AppTheme(colorSchemeMode = colorSchemeMode, accentMode = accentMode.value, seedColor = Color(appearance.seedColor)) {
-                MainUI(
-                    backStack = backStack,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
-                    accentMode = accentMode,
-                    onAccentModeChange = onAccentModeChange,
-                    appLanguage = appLanguage,
-                    onAppLanguageChange = onAppLanguageChange,
-                )
+                AppearanceModalHost {
+                    MainUI(
+                        backStack = backStack,
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
+                        accentMode = accentMode,
+                        onAccentModeChange = onAccentModeChange,
+                        appLanguage = appLanguage,
+                        onAppLanguageChange = onAppLanguageChange,
+                    )
+                }
             }
         }
     }

@@ -29,7 +29,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.TextField
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import moe.chenxy.oppopods.ui.components.AppearanceDropdown
 import moe.chenxy.oppopods.ui.components.AppearanceMultiDropdown
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -280,7 +280,7 @@ fun SettingsPage(
                     title = stringResource(R.string.fake_device_id),
                     summary = stringResource(R.string.fake_device_id_summary)
                 )
-                TextField(
+                AppearanceTextField(
                     value = fakeDeviceId.value,
                     onValueChange = { onFakeDeviceIdChange(it.trim()) },
                     modifier = Modifier

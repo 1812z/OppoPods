@@ -34,6 +34,7 @@ import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.pods.EqDefaults
 import moe.chenxy.oppopods.pods.EqDevicePreset
 import moe.chenxy.oppopods.pods.EqPresetInfo
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -41,13 +42,12 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import moe.chenxy.oppopods.ui.components.AppearanceButton
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.basic.VerticalSlider
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun EqualizerPage(
@@ -127,7 +127,7 @@ fun EqualizerPage(
         }
     }
 
-    EqualizerWindowDialog(
+    EditEqualizerDialog(
         preset = editor,
         fallbackFrequencies = customEqFrequencies,
         onDismiss = { editor = null },
@@ -270,7 +270,7 @@ private fun AddEqualizerRow(
 }
 
 @Composable
-private fun EqualizerWindowDialog(
+private fun EditEqualizerDialog(
     preset: EqDevicePreset?,
     fallbackFrequencies: List<Int>,
     onDismiss: () -> Unit,
@@ -279,14 +279,14 @@ private fun EqualizerWindowDialog(
     var state by remember(preset, fallbackFrequencies) {
         mutableStateOf(preset?.normalized(fallbackFrequencies))
     }
-    WindowDialog(
+    AppearanceDialog(
         title = stringResource(if (preset?.id == 0) R.string.eq_new else R.string.eq_edit),
         show = preset != null,
         onDismissRequest = onDismiss,
     ) {
         state?.let { current ->
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                TextField(
+                AppearanceTextField(
                     value = current.name,
                     onValueChange = { name ->
                         if (name.toByteArray(Charsets.UTF_8).size <= EqDefaults.MAX_NAME_BYTES) {
@@ -307,12 +307,12 @@ private fun EqualizerWindowDialog(
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.cancel),
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.eq_save),
                         enabled = current.name.isNotBlank(),
                         onClick = { onSave(current.copy(name = current.name.trim())) },
@@ -331,7 +331,7 @@ private fun DeleteEqualizerDialog(
     onDismiss: () -> Unit,
     onConfirm: (EqDevicePreset) -> Unit,
 ) {
-    WindowDialog(
+    AppearanceDialog(
         title = stringResource(R.string.eq_delete_title),
         show = preset != null,
         onDismissRequest = onDismiss,
@@ -343,12 +343,12 @@ private fun DeleteEqualizerDialog(
             )
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.cancel),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.confirm),
                     onClick = { preset?.let(onConfirm) },
                     modifier = Modifier.weight(1f),

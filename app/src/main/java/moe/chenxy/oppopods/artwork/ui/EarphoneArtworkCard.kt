@@ -38,16 +38,16 @@ import moe.chenxy.oppopods.artwork.PodImageResource
 import moe.chenxy.oppopods.artwork.PodArtworkDownload
 import moe.chenxy.oppopods.artwork.PodArtworkDownload.Status
 import moe.chenxy.oppopods.ui.components.EarphoneFeatureLink
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -64,7 +64,8 @@ internal fun EarphoneArtworkCard(
     val downloadStatuses by PodArtworkDownload.status.collectAsState()
     val status = downloadStatuses[address.uppercase()]
     val downloading = status == Status.DOWNLOADING || status == Status.WAITING
-    val hasImages = PodImageResource.entries.any { earphone?.hasImage(it) == true }
+    val hasArtwork = earphone?.modelFile(null, null) != null ||
+        PodImageResource.entries.any { earphone?.hasImage(it) == true }
     val scope = rememberCoroutineScope()
 
     var showImport by remember(address) { mutableStateOf(false) }
@@ -109,7 +110,7 @@ internal fun EarphoneArtworkCard(
                 status == Status.DOWNLOADING -> R.string.earphone_artwork_downloading
                 productId == null -> R.string.earphone_artwork_unknown_model
                 status == Status.FAILED -> R.string.earphone_artwork_download_failed
-                status == Status.DONE && hasImages -> R.string.earphone_artwork_download_done
+                status == Status.DONE && hasArtwork -> R.string.earphone_artwork_download_done
                 else -> R.string.earphone_artwork_download_summary
             }),
             enabled = productId != null && !busy && !downloading,
@@ -124,7 +125,7 @@ internal fun EarphoneArtworkCard(
         BasicComponent(
             title = stringResource(R.string.earphone_artwork_clear),
             summary = stringResource(R.string.earphone_artwork_clear_summary),
-            enabled = (hasImages || downloading) && !busy,
+            enabled = (hasArtwork || downloading) && !busy,
             onClick = { showClear = true },
         )
         if (saveFailed) {
@@ -149,20 +150,20 @@ internal fun EarphoneArtworkCard(
             )
         },
     )
-    OverlayDialog(
+    AppearanceDialog(
         title = stringResource(R.string.earphone_artwork_clear),
         summary = stringResource(R.string.earphone_artwork_clear_confirm),
         show = showClear,
         onDismissRequest = { if (!busy) showClear = false },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.cancel),
                 onClick = { showClear = false },
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.earphone_artwork_clear_action),
                 onClick = {
                     PodArtworkDownload.cancel(context, address)

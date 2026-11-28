@@ -37,6 +37,7 @@ import moe.chenxy.oppopods.ui.MAX_WALLPAPER_DARK_BRIGHTNESS
 import moe.chenxy.oppopods.ui.PREF_WALLPAPER_BLUR_RADIUS
 import moe.chenxy.oppopods.ui.PREF_WALLPAPER_BRIGHTNESS
 import moe.chenxy.oppopods.ui.PREF_WALLPAPER_DARK_BRIGHTNESS
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text

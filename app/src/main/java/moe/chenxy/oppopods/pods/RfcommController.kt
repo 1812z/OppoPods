@@ -86,6 +86,7 @@ object RfcommController {
     private var currentProductId: String? = null
     @Volatile
     private var artworkColor: Int? = null
+    @Volatile
     private var artworkConnectedAt = 0L
     private var receiverRegistered = false
     private var routeScanStarted = false
@@ -817,11 +818,21 @@ object RfcommController {
         }
 
         ArtworkColorParser.parse(packet)?.let { color ->
+            val changed = artworkColor != color
             artworkColor = color
             if (::mDevice.isInitialized) {
+                val address = mDevice.address
                 sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_ARTWORK_COLOR) {
-                    putExtra("address", mDevice.address)
+                    putExtra("address", address)
                     putExtra("artwork_color", color)
+                }
+                val productId = currentProductId
+                if (changed && isConnected && productId != null) {
+                    mContext?.let { context ->
+                        PodArtworkDownload.onEarbudsConnected(
+                            context, address, cachedDeviceName, productId, color, artworkConnectedAt,
+                        )
+                    }
                 }
             }
             return

@@ -18,11 +18,10 @@ import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.config.LeAudioConfig
 import moe.chenxy.oppopods.ui.dialogs.LeAudioDevicesDialog
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Button
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
@@ -166,7 +165,7 @@ fun LeAudioSettingsPage(
                     title = stringResource(R.string.le_audio_vendor_id),
                     summary = stringResource(R.string.le_audio_vendor_id_summary),
                 )
-                TextField(
+                AppearanceTextField(
                     value = vendorId,
                     enabled = config.enabled,
                     onValueChange = { vendorId = it.trim() },
@@ -176,21 +175,23 @@ fun LeAudioSettingsPage(
                     title = stringResource(R.string.le_audio_oesf_mask),
                     summary = stringResource(R.string.le_audio_oesf_mask_summary),
                 )
-                TextField(
+                AppearanceTextField(
                     value = oesfMask,
                     enabled = config.enabled,
                     onValueChange = { oesfMask = it.trim() },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
-                Button(
+                AppearanceButton(
+                    text = stringResource(R.string.le_audio_save_protocol),
                     enabled = config.enabled && validVendor && validMask,
                     onClick = { onConfigChange(config.copy(vendorId = vendorId, oesfMask = oesfMask)) },
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                ) { Text(stringResource(R.string.le_audio_save_protocol)) }
+                )
             }
         }
         item {
-            Button(
+            AppearanceButton(
+                text = stringResource(R.string.le_audio_reset),
                 enabled = config.enabled,
                 onClick = {
                     vendorId = "1946"
@@ -198,7 +199,7 @@ fun LeAudioSettingsPage(
                     onConfigChange(LeAudioConfig(enabled = config.enabled, deviceAddresses = config.deviceAddresses))
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            ) { Text(stringResource(R.string.le_audio_reset)) }
+            )
         }
     }
     LeAudioDevicesDialog(

@@ -48,7 +48,6 @@ import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.pods.HearingPoint
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -360,7 +359,7 @@ fun HearingRadarChart(
                     .fillMaxWidth()
                     .padding(top = 12.dp),
             ) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.confirm),
                     onClick = { showInfoDialog = false },
                     modifier = Modifier.fillMaxWidth(),

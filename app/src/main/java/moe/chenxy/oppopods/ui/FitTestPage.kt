@@ -51,7 +51,7 @@ import moe.chenxy.oppopods.pods.FitQuality
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val FitGoodColor = Color(0xFF2FB344)
@@ -226,13 +226,13 @@ private fun FitTestBottomBar(
             .navigationBarsPadding(),
     ) {
         if (busy) {
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.cancel),
                 onClick = onCancel,
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            TextButton(
+            AppearanceButton(
                 text = if (showResult) stringResource(R.string.fit_detection_retry)
                 else stringResource(R.string.fit_detection_start),
                 onClick = onStart,

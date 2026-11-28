@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.icon.extended.Months
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import java.io.File
 
 @Composable
 internal fun MainTabsScaffold(
@@ -89,6 +90,9 @@ internal fun MainTabsScaffold(
     spatialSoundSupported: Boolean,
     adaptiveModeEnabled: Boolean,
     earphonePrefs: List<EarphonePref>,
+    artworkProductId: String?,
+    artworkColor: Int?,
+    artworkActive: Boolean,
     connectedDeviceAddress: String,
     connectingDeviceAddress: String?,
     showConnectErrorDialog: Boolean,
@@ -233,6 +237,8 @@ internal fun MainTabsScaffold(
                         spatialSoundSupported = spatialSoundSupported,
                         adaptiveModeEnabled = adaptiveModeEnabled,
                         boxImagePath = currentEarphonePref?.boxImagePath,
+                        modelFile = currentEarphonePref?.heroModelFile(artworkProductId, artworkColor),
+                        artworkActive = artworkActive,
                         connectedDeviceAddress = connectedDeviceAddress,
                         connectingDeviceAddress = connectingDeviceAddress,
                         showConnectErrorDialog = showConnectErrorDialog,
@@ -374,6 +380,8 @@ private fun EarphonesTabShell(
     spatialSoundSupported: Boolean,
     adaptiveModeEnabled: Boolean,
     boxImagePath: String?,
+    modelFile: File?,
+    artworkActive: Boolean,
     connectedDeviceAddress: String,
     connectingDeviceAddress: String?,
     showConnectErrorDialog: Boolean,
@@ -436,6 +444,8 @@ private fun EarphonesTabShell(
             spatialSoundSupported = spatialSoundSupported,
             adaptiveModeEnabled = adaptiveModeEnabled,
             boxImagePath = boxImagePath,
+            modelFile = modelFile,
+            artworkActive = artworkActive,
             connectedDeviceAddress = connectedDeviceAddress,
             connectingDeviceAddress = connectingDeviceAddress,
             showConnectErrorDialog = showConnectErrorDialog,

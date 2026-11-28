@@ -30,6 +30,7 @@ import moe.chenxy.oppopods.ui.components.AppearanceIcon
 import moe.chenxy.oppopods.ui.components.AppearanceItemMargin
 import moe.chenxy.oppopods.ui.components.AppearancePage
 import moe.chenxy.oppopods.ui.components.AppearanceTabs
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole

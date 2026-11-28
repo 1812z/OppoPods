@@ -40,15 +40,25 @@ internal class HeyMelodyArtworkClient(private val network: Network) {
     }
 
     fun downloadImages(productId: String, color: Int, target: File): Map<PodImageResource, ByteArray>? {
-        if (!PRODUCT_ID.matches(productId) || color !in 0..15) return null
-        val body = """{"platform":"android","channel":"2","versionCode":"$COMPAT_VERSION","productId":"$productId","color":"$color"}"""
-        val response = postJson(body) ?: return null
-        if (response.optInt("code", -1) != 0) return null
-        val data = response.optJSONObject("data") ?: return null
-        val url = data.optString("cartoonUrl").trim()
+        return if (downloadResource(productId, color, target, model = false)) readControl(target) else null
+    }
+
+    fun downloadModel(productId: String, color: Int, target: File): ByteArray? {
+        return if (downloadResource(productId, color, target, model = true)) readModel(target) else null
+    }
+
+    private fun downloadResource(productId: String, color: Int, target: File, model: Boolean): Boolean {
+        if (!PRODUCT_ID.matches(productId) || color !in 0..15) return false
+        val module = if (model) ",\"moduleId\":\"14\"" else ""
+        val body = """{"platform":"android","channel":"2","versionCode":"$COMPAT_VERSION","productId":"$productId","color":"$color"$module}"""
+        val endpoint = if (model) "fetch" else "control"
+        val response = postJson(endpoint, body) ?: return false
+        if (response.optInt("code", -1) != 0) return false
+        val data = response.optJSONObject("data") ?: return false
+        val url = data.optString(if (model) "resourceUrl" else "cartoonUrl").trim()
         val hash = data.optString("sha256").lowercase().trim()
-        if (!isAllowedDownloadUri(url) || hash.length != 64 || hash.any { it !in "0123456789abcdef" }) return null
-        return if (downloadToFile(url, hash, target)) readControl(target) else null
+        if (!isAllowedDownloadUri(url) || hash.length != 64 || hash.any { it !in "0123456789abcdef" }) return false
+        return downloadToFile(url, hash, target)
     }
 
     /**
@@ -142,16 +152,30 @@ internal class HeyMelodyArtworkClient(private val network: Network) {
         }
     }.onFailure { Log.w(TAG, "Could not read artwork package", it) }.getOrNull()
 
+    private fun readModel(zip: File): ByteArray? = runCatching {
+        ZipFile(zip).use { archive ->
+            if (archive.size() > MAX_MEMBERS) return null
+            val config = readEntryBytes(archive, "config.json", MAX_METADATA) ?: return null
+            val root = JSONObject(config.toString(StandardCharsets.UTF_8))
+            for (key in listOf("model3D", "modelWebp")) {
+                val path = findPath(root.opt(key)) ?: continue
+                val bytes = readEntryBytes(archive, path, MAX_ARCHIVE) ?: continue
+                if (isArtworkWebp(bytes) || VfxModel.parse(bytes) != null) return bytes
+            }
+            null
+        }
+    }.onFailure { Log.w(TAG, "Could not read model package", it) }.getOrNull()
+
     private fun isAllowedDownloadUri(value: String): Boolean = runCatching {
         val url = URL(value)
         url.protocol.equals("https", ignoreCase = true) && url.host in DOWNLOAD_HOSTS &&
             url.userInfo == null && (url.port == -1 || url.port == 443)
     }.getOrDefault(false)
 
-    private fun postJson(body: String): JSONObject? {
+    private fun postJson(endpoint: String, body: String): JSONObject? {
         var connection: HttpURLConnection? = null
         return try {
-            val url = URL(API_BASE + "v1/earphone/resource/control")
+            val url = URL(API_BASE + "v1/earphone/resource/$endpoint")
             if (url.host != API_HOST) return null
             connection = (network.openConnection(url) as HttpURLConnection).apply {
                 instanceFollowRedirects = false

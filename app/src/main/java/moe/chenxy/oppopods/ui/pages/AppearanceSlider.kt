@@ -26,11 +26,11 @@ import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import moe.chenxy.oppopods.ui.components.AppearanceIcon
 import moe.chenxy.oppopods.ui.components.AppearanceItemMargin
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Refresh
@@ -108,7 +108,7 @@ internal fun AppearanceSlider(
             onDismissRequest = { showInput = false },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                TextField(
+                AppearanceTextField(
                     state = input,
                     modifier = Modifier.fillMaxWidth(),
                     label = "0–$max$unit",
@@ -128,18 +128,5 @@ internal fun AppearanceSlider(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun AppearanceButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    role: GlassDialogButtonRole = GlassDialogButtonRole.Normal,
-) {
-    GlassDialogButton(onClick = onClick, modifier = modifier, enabled = enabled, role = role) {
-        Text(text, style = MiuixTheme.textStyles.button)
     }
 }

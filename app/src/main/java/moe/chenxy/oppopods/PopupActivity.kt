@@ -46,12 +46,13 @@ import moe.chenxy.oppopods.ui.components.AncSwitch
 import moe.chenxy.oppopods.ui.components.PodStatus
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.OppoPodsAction
+import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import moe.chenxy.oppopods.ui.components.AppearanceButton
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
+import moe.chenxy.oppopods.ui.components.AppearanceModalHost
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -310,8 +311,8 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
     val dialogBgColor = if (isDarkMode) Color(0xFF1A1A1A) else Color(0xFFF7F7F7)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    Scaffold(containerColor = Color.Transparent) { _ ->
-        OverlayDialog(
+    AppearanceModalHost(captureScene = false) {
+        AppearanceDialog(
             title = deviceName.value.ifEmpty { stringResource(R.string.app_name) },
             show = showDialog.value,
             backgroundColor = dialogBgColor,
@@ -367,14 +368,14 @@ private fun PortraitPopupBody(
     adaptiveModeEnabled: Boolean = true
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        AppearanceCard(modifier = Modifier.fillMaxWidth()) {
             PodStatus(
                 batteryParams,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
+        AppearanceCard(modifier = Modifier.fillMaxWidth()) {
             AncSwitch(
                 ancStatus = ancMode,
                 onAncModeChange = onAncModeChange,
@@ -384,7 +385,7 @@ private fun PortraitPopupBody(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
+        AppearanceCard(modifier = Modifier.fillMaxWidth()) {
             SwitchPreference(
                 title = stringResource(R.string.game_mode),
                 summary = stringResource(R.string.game_mode_summary),
@@ -397,12 +398,12 @@ private fun PortraitPopupBody(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.more),
                 onClick = onMore,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.done),
                 onClick = onDone,
                 modifier = Modifier.weight(1f)
@@ -437,7 +438,7 @@ private fun LandscapePopupBody(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.Center
         ) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            AppearanceCard(modifier = Modifier.fillMaxWidth()) {
                 PodStatus(
                     batteryParams,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -445,7 +446,7 @@ private fun LandscapePopupBody(
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Card(modifier = Modifier.fillMaxWidth()) {
+            AppearanceCard(modifier = Modifier.fillMaxWidth()) {
                 AncSwitch(
                     ancMode,
                     onAncModeChange = onAncModeChange,
@@ -485,13 +486,13 @@ private fun LandscapePopupBody(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.more),
                 onClick = onMore,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(6.dp))
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.done),
                 onClick = onDone,
                 modifier = Modifier.fillMaxWidth()

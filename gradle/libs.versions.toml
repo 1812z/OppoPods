@@ -11,6 +11,7 @@ libxposedApi = "102.0.0"
 libxposedService = "102.0.0"
 miuix = "0.9.5-beta04"
 miuixNav = "0.9.4"
+filament = "1.77.3"
 junit = "4.13.2"
 json = "20240303"
 
@@ -41,6 +42,9 @@ miuix-preference = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-a
 miuix-icons = { group = "top.yukonga.miuix.kmp", name = "miuix-icons-android", version.ref = "miuix" }
 miuix-blur = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", version.ref = "miuix" }
 miuix-glass = { group = "top.yukonga.miuix.kmp", name = "miuix-glass-android", version.ref = "miuix" }
+filament = { module = "com.google.android.filament:filament-android", version.ref = "filament" }
+gltfio = { module = "com.google.android.filament:gltfio-android", version.ref = "filament" }
+filament-utils = { module = "com.google.android.filament:filament-utils-android", version.ref = "filament" }
 focus-api = { group = "com.xzakota.hyper.notification", name = "focus-api", version.ref = "focusApi" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 json = { module = "org.json:json", version.ref = "json" }

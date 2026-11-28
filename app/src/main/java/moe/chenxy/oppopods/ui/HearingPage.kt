@@ -83,8 +83,8 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import moe.chenxy.oppopods.ui.components.AppearanceButton
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Close
@@ -298,7 +298,7 @@ fun HearingPage(
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 14.dp),
         ) {
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.hearing_start),
                 onClick = { showWizardSheet = true },
                 enabled = supported && !state.isBusy,
@@ -536,12 +536,12 @@ private fun HearingWizardSheet(
                     .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.cancel),
                     onClick = { showConfirmDialog = false },
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.confirm),
                     onClick = {
                         showConfirmDialog = false
@@ -691,7 +691,7 @@ private fun PrepareWizardView(
 
         Spacer(Modifier.weight(1f))
 
-        TextButton(
+        AppearanceButton(
             text = stringResource(R.string.hearing_continue),
             onClick = onContinue,
             modifier = Modifier
@@ -805,7 +805,7 @@ private fun EarScanningView(
         Spacer(Modifier.weight(1f))
 
         if (!isComplete) {
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.cancel),
                 onClick = onCancel,
                 modifier = Modifier
@@ -943,13 +943,13 @@ private fun HearingDetectingView(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.hearing_heard),
                     onClick = { onAnswer(true) },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.hearing_not_heard),
                     onClick = { onAnswer(false) },
                     modifier = Modifier.weight(1f),
@@ -966,13 +966,13 @@ private fun HearingDetectingView(
                 .padding(bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.hearing_previous),
                 onClick = onPrevious,
                 enabled = state.step > 0,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            AppearanceButton(
                 text = stringResource(R.string.hearing_next),
                 onClick = onNext,
                 modifier = Modifier.weight(1f),
@@ -1186,7 +1186,7 @@ private fun HearingResultSheetContent(
         Spacer(Modifier.height(14.dp))
 
         // 应用按钮
-        TextButton(
+        AppearanceButton(
             text = if (isSaving) stringResource(R.string.hearing_saving) else stringResource(R.string.hearing_apply),
             onClick = {
                 onSave(currentName)
@@ -1207,7 +1207,7 @@ private fun HearingResultSheetContent(
             title = stringResource(R.string.hearing_rename),
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                TextField(
+                AppearanceTextField(
                     value = editingName,
                     onValueChange = { if (it.length <= 20) editingName = it },
                     label = stringResource(R.string.hearing_name),
@@ -1218,12 +1218,12 @@ private fun HearingResultSheetContent(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.cancel),
                         onClick = { showRenameDialog = false },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.confirm),
                         onClick = {
                             if (editingName.isNotBlank()) {
@@ -1380,7 +1380,7 @@ private fun HearingDetailSheet(
 
             Spacer(Modifier.height(14.dp))
 
-            TextButton(
+            AppearanceButton(
                 text = if (isCurrent) stringResource(R.string.hearing_in_use) else stringResource(R.string.hearing_apply),
                 onClick = onApply,
                 enabled = !isCurrent && canApply,
@@ -1405,7 +1405,7 @@ private fun HearingDetailSheet(
                     .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.hearing_rename),
                     onClick = {
                         showMenu = false
@@ -1414,7 +1414,7 @@ private fun HearingDetailSheet(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
+                AppearanceButton(
                     text = stringResource(R.string.hearing_delete),
                     onClick = {
                         showMenu = false
@@ -1433,7 +1433,7 @@ private fun HearingDetailSheet(
             title = stringResource(R.string.hearing_rename),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                TextField(
+                AppearanceTextField(
                     value = newName,
                     onValueChange = { if (it.length <= 20) newName = it },
                     label = stringResource(R.string.hearing_name),
@@ -1444,12 +1444,12 @@ private fun HearingDetailSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.cancel),
                         onClick = { showRenameDialog = false },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.confirm),
                         onClick = {
                             if (newName.isNotBlank()) {
@@ -1479,7 +1479,7 @@ private fun HearingDetailSheet(
                         .fillMaxWidth()
                         .padding(top = 8.dp),
                 ) {
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.cancel),
                         onClick = { showDeleteDialog = false },
                         modifier = Modifier.fillMaxWidth(),
@@ -1492,12 +1492,12 @@ private fun HearingDetailSheet(
                         .padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.cancel),
                         onClick = { showDeleteDialog = false },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
+                    AppearanceButton(
                         text = stringResource(R.string.confirm),
                         onClick = {
                             showDeleteDialog = false

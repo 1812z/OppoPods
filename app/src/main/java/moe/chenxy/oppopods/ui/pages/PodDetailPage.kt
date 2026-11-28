@@ -1,7 +1,6 @@
 package moe.chenxy.oppopods.ui.pages
 
 import android.content.res.Configuration
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -24,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import moe.chenxy.oppopods.R
-import moe.chenxy.oppopods.artwork.ui.rememberArtworkPainter
+import moe.chenxy.oppopods.artwork.ui.EarphoneHeroArtwork
 import moe.chenxy.oppopods.ui.components.EarphoneFeatureLink
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.pods.NoiseControlMode
@@ -40,6 +38,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import moe.chenxy.oppopods.ui.components.AppearanceDropdown
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
+import java.io.File
 
 @Composable
 fun PodDetailPage(
@@ -69,6 +68,8 @@ fun PodDetailPage(
     onOpenEqualizer: () -> Unit = {},
     onOpenMoreFeatures: () -> Unit,
     boxImagePath: String? = null,
+    modelFile: File? = null,
+    artworkActive: Boolean = true,
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -86,13 +87,14 @@ fun PodDetailPage(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Image(
-                    painter = rememberArtworkPainter(boxImagePath, R.drawable.img_box),
-                    contentDescription = "Earphones",
+                EarphoneHeroArtwork(
+                    boxImagePath = boxImagePath,
+                    modelFile = modelFile,
+                    description = podName,
+                    isActive = artworkActive,
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
                         .widthIn(max = 360.dp),
-                    contentScale = ContentScale.FillWidth
                 )
                 Text(
                     text = podName,
@@ -145,13 +147,14 @@ fun PodDetailPage(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
-            Image(
-                painter = rememberArtworkPainter(boxImagePath, R.drawable.img_box),
-                contentDescription = "Earphones",
+            EarphoneHeroArtwork(
+                boxImagePath = boxImagePath,
+                modelFile = modelFile,
+                description = podName,
+                isActive = artworkActive,
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
                     .padding(vertical = 16.dp),
-                contentScale = ContentScale.FillWidth
             )
         }
 

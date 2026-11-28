@@ -21,6 +21,13 @@ enum class PodImageResource(val fileSuffix: String) {
 }
 
 @Serializable
+data class PodModelArtwork(
+    val path: String,
+    val productId: String,
+    val color: Int,
+)
+
+@Serializable
 data class EarphonePref(
     val address: String,
     val name: String,
@@ -28,7 +35,18 @@ data class EarphonePref(
     val leftImagePath: String? = null,
     val rightImagePath: String? = null,
     val lastConnectedAt: Long = System.currentTimeMillis(),
+    val customBoxImage: Boolean = false,
+    val modelArtwork: PodModelArtwork? = null,
 ) {
+    internal fun heroModelFile(productId: String?, color: Int?): File? =
+        if (customBoxImage && hasImage(PodImageResource.BOX)) null else modelFile(productId, color)
+
+    internal fun modelFile(productId: String?, color: Int?): File? =
+        modelArtwork?.takeIf {
+            (productId == null || it.productId.equals(productId, ignoreCase = true)) &&
+                (color == null || it.color == color)
+        }?.let { File(it.path).takeIf { file -> file.isFile } }
+
     fun hasImage(resource: PodImageResource): Boolean =
         imagePath(resource)?.let { File(it).isFile } == true
 
@@ -126,7 +144,7 @@ object PodImagePrefs {
     ): List<EarphonePref> {
         if (requestedAt != null && clearedAt(prefs, address) >= requestedAt) return load(prefs)
         val existing = find(prefs, address)
-        return updateImages(context, prefs, service, address, name) { resource, file ->
+        return updateImages(context, prefs, service, address, name, customBoxImage = requestedAt == null) { resource, file ->
             val bytes = images[resource]?.takeIf { it.isNotEmpty() } ?: return@updateImages false
             if (onlyMissing && existing?.hasImage(resource) == true) return@updateImages false
             file.writeBytes(bytes)
@@ -135,9 +153,44 @@ object PodImagePrefs {
     }
 
     @Synchronized
+    internal fun saveModel(
+        context: Context,
+        prefs: SharedPreferences,
+        address: String,
+        name: String,
+        productId: String,
+        color: Int,
+        bytes: ByteArray,
+        requestedAt: Long,
+    ): Boolean {
+        if (clearedAt(prefs, address) >= requestedAt) return false
+        val current = load(prefs)
+        val existing = current.firstOrNull { it.address.equals(address, ignoreCase = true) }
+        val dir = imageDir(context).canonicalFile
+        val file = File.createTempFile("${address.safeFileName()}_model_", ".bin", dir)
+        try {
+            file.writeBytes(bytes)
+            val updated = (existing ?: EarphonePref(address = address, name = name)).copy(
+                modelArtwork = PodModelArtwork(file.absolutePath, productId, color),
+            )
+            save(prefs, if (existing == null) listOf(updated) + current
+                else current.map { if (it === existing) updated else it })
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+        deleteArtworkFile(existing?.modelArtwork?.path, dir)
+        return true
+    }
+
+    @Synchronized
     fun clearImages(context: Context, prefs: SharedPreferences, service: XposedService?, address: String) {
         prefs.edit().putLong(clearKey(address), System.currentTimeMillis()).apply()
-        updateImages(context, prefs, service, address, "", PodImageResource.entries.toSet()) { _, _ -> false }
+        updateImages(
+            context, prefs, service, address, "",
+            clearedImages = PodImageResource.entries.toSet(),
+            clearModel = true,
+        ) { _, _ -> false }
     }
 
     fun clearedAt(prefs: SharedPreferences, address: String): Long = prefs.getLong(clearKey(address), 0L)
@@ -171,6 +224,8 @@ object PodImagePrefs {
         address: String,
         name: String,
         clearedImages: Set<PodImageResource> = emptySet(),
+        customBoxImage: Boolean = false,
+        clearModel: Boolean = false,
         write: (PodImageResource, File) -> Boolean,
     ): List<EarphonePref> {
         val current = load(prefs)
@@ -178,6 +233,7 @@ object PodImagePrefs {
         val existing = current.firstOrNull { it.address.equals(address, ignoreCase = true) }
         val dir = imageDir(context).canonicalFile
         var updated = existing ?: EarphonePref(address = address, name = name)
+        if (clearModel) updated = updated.copy(modelArtwork = null)
         val created = mutableListOf<File>()
         try {
             PodImageResource.entries.forEach { resource ->
@@ -185,9 +241,9 @@ object PodImagePrefs {
                 created += file
                 if (write(resource, file)) {
                     require(file.length() > 0) { "Empty earphone picture" }
-                    updated = updated.withImagePath(resource, file.absolutePath)
+                    updated = updated.withImagePath(resource, file.absolutePath, customBoxImage)
                 } else if (resource in clearedImages) {
-                    updated = updated.withImagePath(resource, null)
+                    updated = updated.withImagePath(resource, null, false)
                 }
             }
         } catch (error: Exception) {
@@ -202,12 +258,18 @@ object PodImagePrefs {
         PodImageResource.entries.forEach { resource ->
             val oldPath = existing?.imagePath(resource) ?: return@forEach
             if (oldPath == updated.imagePath(resource)) return@forEach
-            runCatching {
-                val old = File(oldPath).canonicalFile
-                if (old.parentFile == dir) old.delete()
-            }
+            deleteArtworkFile(oldPath, dir)
         }
+        if (clearModel) deleteArtworkFile(existing?.modelArtwork?.path, dir)
         return saved
+    }
+
+    private fun deleteArtworkFile(path: String?, dir: File) {
+        if (path == null) return
+        runCatching {
+            val file = File(path).canonicalFile
+            if (file.parentFile == dir) file.delete()
+        }
     }
 
     private fun save(prefs: SharedPreferences, earphones: List<EarphonePref>): List<EarphonePref> {
@@ -218,8 +280,12 @@ object PodImagePrefs {
         return normalized
     }
 
-    private fun EarphonePref.withImagePath(resource: PodImageResource, path: String?): EarphonePref = when (resource) {
-        PodImageResource.BOX -> copy(boxImagePath = path)
+    private fun EarphonePref.withImagePath(
+        resource: PodImageResource,
+        path: String?,
+        customBoxImage: Boolean,
+    ): EarphonePref = when (resource) {
+        PodImageResource.BOX -> copy(boxImagePath = path, customBoxImage = customBoxImage)
         PodImageResource.LEFT -> copy(leftImagePath = path)
         PodImageResource.RIGHT -> copy(rightImagePath = path)
     }
