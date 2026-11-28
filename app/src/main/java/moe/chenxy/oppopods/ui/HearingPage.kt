@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -50,11 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -63,7 +68,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -107,7 +111,7 @@ enum class AuditionMode {
  * 黄金听感主页面：
  * 1. 顶部副标题说明与“我的测试”分组。
  * 2. 方案列表聚合在单个 Card 内：标题“记录 X”，副标题为自定义名称或测试时间，中间竖线，右侧 Switch。
- * 3. 底部“开始测试”吸底大按钮：严格固定在屏幕底部，不随列表滑动上升或下降。
+ * 3. “开始测试”按钮悬浮在列表下方，列表可滚动到按钮以上。
  * 4. 测听向导弹层（底部面板）：准备 -> 耳道扫描 -> 听音测试 -> 确认 -> 结果生成与应用。
  */
 @Composable
@@ -134,6 +138,16 @@ fun HearingPage(
     var showWizardSheet by remember { mutableStateOf(false) }
     var viewingProfile by remember { mutableStateOf<HearingProfile?>(null) }
     val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
+    val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val startPadding = contentPadding.calculateStartPadding(layoutDirection)
+    val endPadding = contentPadding.calculateEndPadding(layoutDirection)
+    val bottomPadding = contentPadding.calculateBottomPadding()
+    val buttonGap = 14.dp
+    val buttonCornerRadius = 28.dp
+    val startEnabled = supported && !state.isBusy
+    var startButtonHeight by remember { mutableIntStateOf(0) }
+    val actionHeight = if (startButtonHeight > 0) with(density) { startButtonHeight.toDp() } else 50.dp
 
     LaunchedEffect(state.stage) {
         if (state.stage in setOf(
@@ -150,14 +164,14 @@ fun HearingPage(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 top = contentPadding.calculateTopPadding(),
-                start = contentPadding.calculateStartPadding(LayoutDirection.Ltr),
-                end = contentPadding.calculateEndPadding(LayoutDirection.Ltr),
-                bottom = contentPadding.calculateBottomPadding() + 88.dp,
+                start = startPadding,
+                end = endPadding,
+                bottom = bottomPadding + actionHeight + buttonGap + 12.dp,
             ),
         ) {
             item {
@@ -289,23 +303,20 @@ fun HearingPage(
             }
         }
 
-        // 底部吸底大按钮：严格固定在屏幕底部（参考实机截图 1 & 830）
-        Box(
+        AppearanceButton(
+            text = stringResource(R.string.hearing_start),
+            onClick = { showWizardSheet = true },
+            enabled = startEnabled,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .padding(start = startPadding + 24.dp, end = endPadding + 24.dp, bottom = bottomPadding + buttonGap)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .background(MiuixTheme.colorScheme.surface)
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 14.dp),
-        ) {
-            AppearanceButton(
-                text = stringResource(R.string.hearing_start),
-                onClick = { showWizardSheet = true },
-                enabled = supported && !state.isBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
-        }
+                .onSizeChanged { startButtonHeight = it.height }
+                .shadow(if (startEnabled) 6.dp else 0.dp, RoundedCornerShape(buttonCornerRadius)),
+            colors = ButtonDefaults.textButtonColorsPrimary(),
+            cornerRadius = buttonCornerRadius,
+        )
     }
 
     // 全屏高度测听向导

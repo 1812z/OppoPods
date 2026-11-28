@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import moe.chenxy.oppopods.ui.LocalAppearance
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -134,6 +135,7 @@ internal fun AppearanceButton(
     enabled: Boolean = true,
     colors: TextButtonColors? = null,
     role: GlassDialogButtonRole? = null,
+    cornerRadius: Dp? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val resolvedRole = role ?: when {
@@ -149,6 +151,7 @@ internal fun AppearanceButton(
             modifier = modifier,
             enabled = enabled,
             role = resolvedRole,
+            cornerRadius = cornerRadius ?: GlassDialogButtonDefaults.CornerRadius,
             colors = glass.copy(
                 color = if (usesTint) modalCardFill() else modalInteractiveFill(glass.color),
                 disabledColor = if (usesTint) modalCardFill() else modalInteractiveFill(glass.disabledColor),
@@ -162,6 +165,7 @@ internal fun AppearanceButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            cornerRadius = cornerRadius ?: ButtonDefaults.CornerRadius,
             colors = colors ?: if (resolvedRole == GlassDialogButtonRole.Primary) {
                 ButtonDefaults.textButtonColorsPrimary()
             } else {
