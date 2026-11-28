@@ -34,6 +34,8 @@ object OppoPodsAction {
     const val ACTION_PODS_SMART_ANC_LEVEL_CHANGED = "chen.action.oppopods.pods_smart_anc_level_changed"
     const val ACTION_DUAL_DEVICE_CONNECTION_SET = "chen.action.oppopods.dual_device_connection_set"
     const val ACTION_PODS_DUAL_DEVICE_CONNECTION_CHANGED = "chen.action.oppopods.pods_dual_device_connection_changed"
+    const val ACTION_HI_RES_SET = "chen.action.oppopods.hi_res_set"
+    const val ACTION_PODS_HI_RES_CHANGED = "chen.action.oppopods.pods_hi_res_changed"
     const val ACTION_CYCLE_ANC = "chen.action.oppopods.cycle_anc"
     const val ACTION_AUTO_GAME_MODE_CHANGED = "chen.action.oppopods.auto_game_mode_changed"
     const val ACTION_RFCOMM_LOG_CONNECT = "chen.action.oppopods.rfcomm_log_connect"

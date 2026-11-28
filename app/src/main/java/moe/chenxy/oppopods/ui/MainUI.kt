@@ -156,6 +156,7 @@ fun MainUI(
     val gameMode = remember { mutableStateOf(false) }
     val transparencyVocalEnhancement = remember { mutableStateOf(false) }
     val dualDeviceConnection = remember { mutableStateOf(false) }
+    val hiRes = remember { mutableStateOf(false) }
     val tabs = remember { MainTab.entries.toList() }
     var selectedTab by remember { mutableStateOf(MainTab.Module) }
     var hasAppliedDefaultTab by remember { mutableStateOf(false) }
@@ -213,6 +214,7 @@ fun MainUI(
     val displayGameMode = gameMode.value
     val displayTransparencyVocalEnhancement = transparencyVocalEnhancement.value
     val displayDualDeviceConnection = dualDeviceConnection.value
+    val displayHiRes = hiRes.value
     val displayTitle = mainTitle.value.takeIf { it.isNotBlank() && hookConnected.value } ?: mainTitle.value
     val displayCapabilities = detectDeviceCapabilities(
         context = context,
@@ -323,6 +325,10 @@ fun MainUI(
                         dualDeviceConnection.value = p1.getBooleanExtra("enabled", false)
                     }
 
+                    OppoPodsAction.ACTION_PODS_HI_RES_CHANGED -> {
+                        hiRes.value = p1.getBooleanExtra("enabled", false)
+                    }
+
                     OppoPodsAction.ACTION_PODS_CALIBRATION_STATE -> {
                         val address = p1.getStringExtra("address") ?: return
                         val json = p1.getStringExtra(OppoPodsAction.EXTRA_CALIBRATION_JSON)
@@ -425,6 +431,7 @@ fun MainUI(
             addAction(OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_EQ_PRESET_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_DUAL_DEVICE_CONNECTION_CHANGED)
+            addAction(OppoPodsAction.ACTION_PODS_HI_RES_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_CONNECTED)
             addAction(OppoPodsAction.ACTION_PODS_ARTWORK_COLOR)
             addAction(OppoPodsAction.ACTION_PODS_CALIBRATION_STATE)
@@ -604,6 +611,16 @@ fun MainUI(
         }
     }
 
+    fun setHiRes(enabled: Boolean) {
+        hiRes.value = enabled
+        Intent(OppoPodsAction.ACTION_HI_RES_SET).apply {
+            this.putExtra("enabled", enabled)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
     fun onDeviceDisconnect(device: BluetoothDevice) {
         connectingDeviceAddress = null
         pendingOpenEarphonesAfterPickerLoaded = false
@@ -742,6 +759,10 @@ fun MainUI(
                 },
                 displayDualDeviceConnection = displayDualDeviceConnection,
                 onDualDeviceConnectionChange = { setDualDeviceConnection(it) },
+                displayHiRes = displayHiRes,
+                hiResSupported = displayCapabilities.hiResSupported,
+                hiResMutexWithSpatialAudio = displayCapabilities.spatialHiResMutex,
+                onHiResChange = { setHiRes(it) },
                 spatialAudioSupported = displayCapabilities.spatialAudioSupported,
                 spatialSoundSupported = displayCapabilities.spatialSoundSwitchSupported,
                 adaptiveModeEnabled = displayCapabilities.adaptiveSupported,

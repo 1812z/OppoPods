@@ -14,6 +14,9 @@ data class DeviceCapabilities(
     val customEqMaxPresets: Int = 0,
     val gameModeFeatureId: Int = GameModeFeature.LOW_LATENCY,
     val gameModeSupported: Boolean = false,
+    val hiResSupported: Boolean = false,
+    val hiResLossless: Boolean = false,
+    val spatialHiResMutex: Boolean = false,
     val calibration: CalibrationCapability = CalibrationCapability(),
 )
 
@@ -67,6 +70,9 @@ fun detectDeviceCapabilities(
         customEqMaxPresets = detected?.customEqMaxPresets ?: 0,
         gameModeFeatureId = detected?.gameModeFeatureId ?: GameModeFeature.LOW_LATENCY,
         gameModeSupported = detected?.gameModeSupported == true,
+        hiResSupported = detected?.hiResSupported == true,
+        hiResLossless = detected?.hiResLossless == true,
+        spatialHiResMutex = detected?.spatialHiResMutex == true,
         calibration = detected?.calibration ?: CalibrationCapability(),
     )
 }

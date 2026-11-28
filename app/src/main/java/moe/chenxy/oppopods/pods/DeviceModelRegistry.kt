@@ -121,6 +121,10 @@ object DeviceModelRegistry {
             customEqMaxPresets = function?.optInt("customEqMax", 0)?.coerceAtLeast(0) ?: 0,
             gameModeFeatureId = if (hasGameSound) GameModeFeature.MAIN else GameModeFeature.LOW_LATENCY,
             gameModeSupported = gameModeSupported(function) || hasGameSound,
+            // highToneQuality: 1 = Hi-Res, 2 = Hi-Res lossless (V2); highAudio is the older flag.
+            hiResSupported = flagOn(function, "highToneQuality") || flagOn(function, "highAudio"),
+            hiResLossless = (function?.optInt("highToneQuality", 0) ?: 0) == 2,
+            spatialHiResMutex = flagOn(function, "spatialHiResMutex"),
         )
     }
 
@@ -223,4 +227,7 @@ data class ModelCapabilities(
     val gameModeFeatureId: Int,
     val gameModeSupported: Boolean,
     val calibration: CalibrationCapability = CalibrationCapability(),
+    val hiResSupported: Boolean = false,
+    val hiResLossless: Boolean = false,
+    val spatialHiResMutex: Boolean = false,
 )

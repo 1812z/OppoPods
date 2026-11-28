@@ -363,4 +363,7 @@
     <string name="support_development">Support development</string>
     <string name="support_development_summary">Donate to the developer as a token of support</string>
     <string name="support_development_qr">Donation QR code</string>
+    <string name="hi_res_audio">Hi-Res audio mode</string>
+    <string name="hi_res_audio_summary">Supports hi-res audio transmission up to 192 kHz</string>
+    <string name="hi_res_audio_mutex_summary">Hi-Res audio and spatial audio cannot be enabled at the same time</string>
 </resources>

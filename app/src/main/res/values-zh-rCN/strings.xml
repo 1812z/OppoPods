@@ -364,4 +364,7 @@
     <string name="support_development">支持开发</string>
     <string name="support_development_summary">向开发者捐赠以表示支持</string>
     <string name="support_development_qr">赞赏码</string>
+    <string name="hi_res_audio">Hi-Res 模式</string>
+    <string name="hi_res_audio_summary">支持最高 192kHz 高清音频传输</string>
+    <string name="hi_res_audio_mutex_summary">Hi-Res 与空间音频不能同时开启</string>
 </resources>

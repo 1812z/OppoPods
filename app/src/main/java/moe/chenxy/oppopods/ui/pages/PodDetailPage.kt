@@ -1,6 +1,7 @@
 package moe.chenxy.oppopods.ui.pages
 
 import android.content.res.Configuration
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,10 +14,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -33,11 +38,15 @@ import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import moe.chenxy.oppopods.ui.components.AppearanceDropdown
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
 @Composable
@@ -60,6 +69,10 @@ fun PodDetailPage(
     onSpatialAudioModeChange: (Int) -> Unit = {},
     dualDeviceConnection: Boolean = false,
     onDualDeviceConnectionChange: (Boolean) -> Unit = {},
+    hiResAudio: Boolean = false,
+    hiResSupported: Boolean = false,
+    hiResMutexWithSpatialAudio: Boolean = false,
+    onHiResChange: (Boolean) -> Unit = {},
     spatialAudioSupported: Boolean = false,
     spatialSoundSupported: Boolean = false,
     adaptiveModeEnabled: Boolean = true,
@@ -127,6 +140,10 @@ fun PodDetailPage(
                     onSpatialAudioModeChange = onSpatialAudioModeChange,
                     dualDeviceConnection = dualDeviceConnection,
                     onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+                    hiResAudio = hiResAudio,
+                    hiResSupported = hiResSupported,
+                    hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,
+                    onHiResChange = onHiResChange,
                     spatialAudioSupported = spatialAudioSupported,
                     spatialSoundSupported = spatialSoundSupported,
                     adaptiveModeEnabled = adaptiveModeEnabled,
@@ -173,6 +190,10 @@ fun PodDetailPage(
             onSpatialAudioModeChange = onSpatialAudioModeChange,
             dualDeviceConnection = dualDeviceConnection,
             onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+            hiResAudio = hiResAudio,
+            hiResSupported = hiResSupported,
+            hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,
+            onHiResChange = onHiResChange,
             spatialAudioSupported = spatialAudioSupported,
             spatialSoundSupported = spatialSoundSupported,
             adaptiveModeEnabled = adaptiveModeEnabled,
@@ -200,6 +221,10 @@ private fun LazyListScope.podControlItems(
     onSpatialAudioModeChange: (Int) -> Unit,
     dualDeviceConnection: Boolean,
     onDualDeviceConnectionChange: (Boolean) -> Unit,
+    hiResAudio: Boolean,
+    hiResSupported: Boolean,
+    hiResMutexWithSpatialAudio: Boolean,
+    onHiResChange: (Boolean) -> Unit,
     spatialAudioSupported: Boolean,
     spatialSoundSupported: Boolean,
     adaptiveModeEnabled: Boolean,
@@ -252,6 +277,19 @@ private fun LazyListScope.podControlItems(
                     summary = stringResource(R.string.game_mode_summary),
                     checked = gameMode,
                     onCheckedChange = onGameModeChange
+                )
+            }
+            if (hiResSupported) {
+                val spatialOn = spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF
+                val blockedBySpatial = hiResMutexWithSpatialAudio && spatialOn && !hiResAudio
+                HiResSwitchPreference(
+                    title = stringResource(R.string.hi_res_audio),
+                    summary = stringResource(
+                        if (blockedBySpatial) R.string.hi_res_audio_mutex_summary else R.string.hi_res_audio_summary
+                    ),
+                    checked = hiResAudio,
+                    enabled = !blockedBySpatial,
+                    onCheckedChange = onHiResChange
                 )
             }
             if (spatialAudioSupported) {
@@ -308,5 +346,58 @@ private fun LazyListScope.podControlItems(
     }
     item {
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(bottomContentPadding))
+    }
+}
+
+/**
+ * Hi-Res switch with the official HI-RES WIRELESS badge right next to the title.
+ * [SwitchPreference] only takes a plain-string title (a badge could only go to the far left
+ * or beside the switch), so this mirrors it on top of the content-slot [BasicComponent].
+ */
+@Composable
+private fun HiResSwitchPreference(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+    // BasicComponentColors.color(enabled) is internal to miuix; pick the field directly.
+    val titleColors = BasicComponentDefaults.titleColor()
+    val summaryColors = BasicComponentDefaults.summaryColor()
+    val titleColor = if (enabled) titleColors.color else titleColors.disabledColor
+    val summaryColor = if (enabled) summaryColors.color else summaryColors.disabledColor
+    BasicComponent(
+        endActions = {
+            Switch(
+                checked = checked,
+                onCheckedChange = currentOnCheckedChange,
+                enabled = enabled,
+                colors = SwitchDefaults.switchColors(),
+            )
+        },
+        onClick = { if (enabled) onCheckedChange(!checked) },
+        role = Role.Switch,
+        enabled = enabled,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                fontWeight = FontWeight.Medium,
+                color = titleColor,
+            )
+            Image(
+                painter = painterResource(R.drawable.ic_hires_badge),
+                contentDescription = null,
+                modifier = Modifier.padding(start = 6.dp).height(18.dp),
+            )
+        }
+        Text(
+            text = summary,
+            fontSize = MiuixTheme.textStyles.body2.fontSize,
+            color = summaryColor,
+        )
     }
 }

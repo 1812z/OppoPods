@@ -45,6 +45,10 @@ object RfcommController {
     private const val TAG = "OppoPods-RfcommController"
     private const val AUTO_RECONNECT_DELAY_MS = 120_000L
     private const val APP_UI_ACTIVE_TIMEOUT_MS = 75_000L
+    /** How long after a Hi-Res write its bare 0x8403 ACK is still attributed to it. */
+    private const val HI_RES_WRITE_WINDOW_MS = 2_000L
+    /** Minimum spacing between two single-feature Hi-Res queries. */
+    private const val HI_RES_QUERY_MIN_INTERVAL_MS = 300L
 
     // Basic Objects
     @Volatile
@@ -76,6 +80,17 @@ object RfcommController {
     private var currentEqPreset: Int = -1
     private var currentDeviceEqPresets: List<EqDevicePreset> = emptyList()
     private var currentDualDeviceConnection: Boolean = false
+    @Volatile
+    private var currentHiRes: Boolean = false
+    /** True once the bud itself reported a Hi-Res state for this connection. */
+    @Volatile
+    private var hiResStateKnown: Boolean = false
+    /** Throttle for the single-feature 0x010D Hi-Res query. */
+    @Volatile
+    private var lastHiResQueryMs: Long = 0L
+    /** When the last Hi-Res write left; the bare 0x8403 ACK is matched against this window. */
+    @Volatile
+    private var lastHiResWriteMs: Long = 0L
     private var autoGameModeEnabled: Boolean = false
     private var gameModeFeatureId: Int = GameModeFeature.MAIN
     private var lastGameModeStatusUpdateMs: Long = 0L
@@ -210,6 +225,13 @@ object RfcommController {
         }
     }
 
+    private fun changeUIHiResStatus(enabled: Boolean) {
+        sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_HI_RES_CHANGED) {
+            if (::mDevice.isInitialized) putExtra("address", mDevice.address)
+            this.putExtra("enabled", enabled)
+        }
+    }
+
     fun handleUIEvent(intent: Intent) {
         when (intent.action) {
             OppoPodsAction.ACTION_PODS_UI_INIT -> {
@@ -226,6 +248,7 @@ object RfcommController {
                 changeUISpatialAudioStatus(currentSpatialAudioMode)
                 changeUIEqPreset(currentEqPreset)
                 changeUIDualDeviceConnectionStatus(currentDualDeviceConnection)
+                changeUIHiResStatus(currentHiRes)
                 calibrationEngine?.let { broadcastCalibrationState(it.state.value) }
                 if (::mDevice.isInitialized && isConnected) {
                     sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
@@ -300,6 +323,10 @@ object RfcommController {
             OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET -> {
                 val enabled = intent.getBooleanExtra("enabled", false)
                 setDualDeviceConnection(enabled)
+            }
+            OppoPodsAction.ACTION_HI_RES_SET -> {
+                val enabled = intent.getBooleanExtra("enabled", false)
+                setHiRes(enabled)
             }
             OppoPodsAction.ACTION_CYCLE_ANC -> {
                 cycleAnc()
@@ -568,6 +595,7 @@ object RfcommController {
                 this.addAction(OppoPodsAction.ACTION_EQ_PRESET_SAVE)
                 this.addAction(OppoPodsAction.ACTION_EQ_PRESET_DELETE)
                 this.addAction(OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET)
+                this.addAction(OppoPodsAction.ACTION_HI_RES_SET)
                 this.addAction(OppoPodsAction.ACTION_CYCLE_ANC)
                 this.addAction(OppoPodsAction.ACTION_CONFIG_CHANGED)
                 this.addAction(OppoPodsAction.ACTION_RFCOMM_LOG_CONNECT)
@@ -853,6 +881,14 @@ object RfcommController {
             gameModeFeatureId = currentCapabilities().gameModeFeatureId
             Log.d(TAG, "Product id received: $productId, model=${model?.modelName ?: "unknown"}")
             scheduleAutoGameModeOnConnect(waitForProductId = false)
+            // The connect-time status query may have gone out before the product id was known
+            // (and so skipped the Hi-Res query); fetch it once now that we know the model.
+            if (currentCapabilities().hiResSupported && !hiResStateKnown) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    delay(400)
+                    queryHiRes(force = false)
+                }
+            }
             if (::mDevice.isInitialized && isConnected) {
                 sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED, forConnectionPopup = true) {
                     putExtra("address", mDevice.address)
@@ -1009,6 +1045,25 @@ object RfcommController {
             return
         }
 
+        // Bud-initiated feature-switch push (cmd 0x0503): keeps Hi-Res (and the other modelled
+        // switches) in sync when the state changes on the earbud side.
+        SwitchFeatureNotifyParser.parse(packet)?.let { pushed ->
+            val raw = packet.copyOfRange(9, packet.size).toHexString(HexFormat.UpperCase)
+            Log.i(TAG, "Feature switch push: payload=$raw, parsed=$pushed")
+            RfcommLog.i(mContext, TAG, "feature switch push payload=$raw parsed=$pushed")
+            pushed[GameModeFeature.HI_RES]?.let { applyHiResState(it, "push") }
+            pushed[GameModeFeature.DUAL_DEVICE_CONNECTION]?.let { enabled ->
+                currentDualDeviceConnection = enabled
+                changeUIDualDeviceConnectionStatus(enabled)
+            }
+            pushed[gameModeFeatureId]?.let { enabled ->
+                lastGameModeStatusUpdateMs = SystemClock.elapsedRealtime()
+                currentGameMode = enabled
+                changeUIGameModeStatus(enabled)
+            }
+            return
+        }
+
         // Try parse as batch query response for switch features (Cmd=0x810D).
         val switchFeatureStatus = GameModeParser.parseStatus(packet)
         if (switchFeatureStatus != null) {
@@ -1043,12 +1098,44 @@ object RfcommController {
                 currentDualDeviceConnection = dualDeviceConnectionResult
                 changeUIDualDeviceConnectionStatus(dualDeviceConnectionResult)
             }
+            val hiResResult = switchFeatureStatus.hiResEnabled
+            if (hiResResult != null) {
+                applyHiResState(hiResResult, "query")
+            } else {
+                RfcommLog.d(mContext, TAG, "0x810D carried no 0x18 entry: ${packet.toHexString(HexFormat.UpperCase)}")
+            }
             return
         }
 
         val setFeatureResult = SwitchFeatureSetParser.parse(packet)
         if (setFeatureResult != null) {
             Log.d(TAG, "Switch feature response: status=${setFeatureResult.status}, value=${setFeatureResult.value}")
+            // 0x8403 is shared by game mode / dual-device / spatial-sound / Hi-Res writes. Hi-Res
+            // writes carry SEQ 0x18 and the ACK echoes it, so a bare `[status]` ACK can still be
+            // attributed as long as a Hi-Res write is in flight.
+            val ackSeq = packet[6].toInt() and 0xFF
+            val hiResWriteInFlight = SystemClock.elapsedRealtime() - lastHiResWriteMs <= HI_RES_WRITE_WINDOW_MS
+            val isHiResAck = setFeatureResult.featureId == GameModeFeature.HI_RES ||
+                (setFeatureResult.featureId == null && hiResWriteInFlight && ackSeq == Enums.HI_RES_SEQ)
+            if (isHiResAck) {
+                RfcommLog.i(
+                    mContext, TAG,
+                    "Hi-Res write ack: status=${setFeatureResult.status}, value=${setFeatureResult.value}",
+                )
+                if (setFeatureResult.status != 0) {
+                    // Bud refused the write (A2DP codec not Hi-Res capable, spatial audio on, …).
+                    // Re-read so the UI falls back to the real state instead of the optimistic one.
+                    Log.w(TAG, "Hi-Res write rejected by bud: status=${setFeatureResult.status}")
+                    RfcommLog.w(mContext, TAG, "Hi-Res write rejected: status=${setFeatureResult.status}")
+                    CoroutineScope(Dispatchers.IO).launch {
+                        delay(150)
+                        queryHiRes(force = true)
+                    }
+                } else if (setFeatureResult.featureId == GameModeFeature.HI_RES && setFeatureResult.value != null) {
+                    applyHiResState(setFeatureResult.value == 0x01, "ack")
+                }
+                return
+            }
             if (setFeatureResult.featureId == gameModeFeatureId && setFeatureResult.value != null) {
                 currentGameMode = setFeatureResult.value == 0x01
                 lastGameModeStatusUpdateMs = SystemClock.elapsedRealtime()
@@ -1099,6 +1186,9 @@ object RfcommController {
         currentEqPreset = -1
         currentDeviceEqPresets = emptyList()
         currentDualDeviceConnection = false
+        currentHiRes = false
+        hiResStateKnown = false
+        lastHiResWriteMs = 0L
         currentProductId = null
         artworkColor = null
         lastKnownCaseBattery = 0
@@ -1257,7 +1347,8 @@ object RfcommController {
 
     fun setSpatialAudioMode(mode: Int) {
         val normalizedMode = mode.coerceIn(SpatialAudioMode.OFF, SpatialAudioMode.HEAD_TRACKING)
-        val packet = if (currentCapabilities().spatialSoundSwitchSupported) {
+        val capabilities = currentCapabilities()
+        val packet = if (capabilities.spatialSoundSwitchSupported) {
             Enums.spatialSoundSwitchPacket(normalizedMode != SpatialAudioMode.OFF)
         } else {
             Enums.spatialAudioPacket(normalizedMode)
@@ -1265,8 +1356,20 @@ object RfcommController {
         Log.i(TAG, "setSpatialAudioMode: $normalizedMode, packet=${packet.toHexString(HexFormat.UpperCase)}")
         currentSpatialAudioMode = normalizedMode
         changeUISpatialAudioStatus(normalizedMode)
+        // Devices that advertise spatialHiResMutex drop the Hi-Res link once spatial audio is on.
+        val dropHiRes = normalizedMode != SpatialAudioMode.OFF && capabilities.spatialHiResMutex && currentHiRes
+        if (dropHiRes) {
+            currentHiRes = false
+            changeUIHiResStatus(false)
+        }
         CoroutineScope(Dispatchers.IO).launch {
             sendPacketSafe(packet, "spatial audio control")
+            if (dropHiRes) {
+                delay(150)
+                writeHiRes(false)
+                delay(350)
+                queryHiRes(force = true)
+            }
         }
     }
 
@@ -1340,6 +1443,60 @@ object RfcommController {
         CoroutineScope(Dispatchers.IO).launch {
             sendPacketSafe(packet, "dual-device connection control")
         }
+    }
+
+    fun setHiRes(enabled: Boolean) {
+        val capabilities = currentCapabilities()
+        if (!capabilities.hiResSupported) {
+            Log.w(TAG, "setHiRes ignored: device does not advertise Hi-Res support")
+            RfcommLog.w(mContext, TAG, "setHiRes ignored: model has no Hi-Res capability")
+            changeUIHiResStatus(currentHiRes)
+            return
+        }
+        if (enabled && capabilities.spatialHiResMutex &&
+            currentSpatialAudioMode != SpatialAudioMode.OFF
+        ) {
+            Log.w(TAG, "setHiRes ignored: spatial audio is on and the model marks it mutually exclusive")
+            RfcommLog.w(mContext, TAG, "setHiRes ignored: spatial audio on (mutex)")
+            changeUIHiResStatus(currentHiRes)
+            return
+        }
+        Log.i(TAG, "setHiRes: $enabled, packet=${Enums.hiResPacket(enabled).toHexString(HexFormat.UpperCase)}")
+        RfcommLog.i(mContext, TAG, "setHiRes: $enabled")
+        currentHiRes = enabled
+        changeUIHiResStatus(enabled)
+        CoroutineScope(Dispatchers.IO).launch {
+            writeHiRes(enabled)
+            // Verify against the bud's own state: corrects the optimistic UI when the write
+            // was refused or the bud flipped something else (e.g. spatial audio).
+            delay(350)
+            queryHiRes(force = true)
+        }
+    }
+
+    private fun writeHiRes(enabled: Boolean) {
+        lastHiResWriteMs = SystemClock.elapsedRealtime()
+        sendPacketSafe(Enums.hiResPacket(enabled), "hi-res audio control")
+    }
+
+    /** Single-feature 0x010D query for Hi-Res; only sent for models that advertise it. */
+    private suspend fun queryHiRes(force: Boolean) {
+        if (!currentCapabilities().hiResSupported) return
+        val now = SystemClock.elapsedRealtime()
+        if (!force && hiResStateKnown) return
+        if (now - lastHiResQueryMs < HI_RES_QUERY_MIN_INTERVAL_MS) return
+        lastHiResQueryMs = now
+        sendPacketSafe(Enums.hiResQueryPacket())
+    }
+
+    private fun applyHiResState(enabled: Boolean, source: String) {
+        hiResStateKnown = true
+        if (currentHiRes != enabled) {
+            Log.i(TAG, "Hi-Res state: $enabled (from $source)")
+            RfcommLog.i(mContext, TAG, "Hi-Res state=$enabled (from $source)")
+        }
+        currentHiRes = enabled
+        changeUIHiResStatus(enabled)
     }
 
     fun cycleAnc() {
@@ -1420,6 +1577,10 @@ object RfcommController {
             delay(50)
             sendPacketSafe(OppoPackets.buildQueryAllEqualizers(), reason)
         }
+        // Hi-Res gets its own single-feature query: the batch blob is a fixed wake-up frame and
+        // not every firmware answers 0x18 inside it. No-op for models without Hi-Res.
+        delay(50)
+        queryHiRes(force = true)
     }
 
     fun disconnectAudio(context: Context, device: BluetoothDevice?) {
