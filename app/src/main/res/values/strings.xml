@@ -360,4 +360,7 @@
     <string name="connection_popup_confirm">OK</string>
     <string name="connection_popup_overlay_permission">Display over other apps</string>
     <string name="connection_popup_overlay_permission_summary">Some systems require this permission to show the connection popup over other apps</string>
+    <string name="support_development">Support development</string>
+    <string name="support_development_summary">Donate to the developer as a token of support</string>
+    <string name="support_development_qr">Donation QR code</string>
 </resources>

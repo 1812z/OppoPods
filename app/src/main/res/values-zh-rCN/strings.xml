@@ -361,4 +361,7 @@
     <string name="connection_popup_confirm">确定</string>
     <string name="connection_popup_overlay_permission">显示在其他应用上层</string>
     <string name="connection_popup_overlay_permission_summary">部分系统需要此权限才能在其他应用中显示连接弹窗</string>
+    <string name="support_development">支持开发</string>
+    <string name="support_development_summary">向开发者捐赠以表示支持</string>
+    <string name="support_development_qr">赞赏码</string>
 </resources>
