@@ -2,6 +2,7 @@ package moe.chenxy.oppopods.ui.pages
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,7 @@ fun PodDetailPage(
     dualDeviceSupported: Boolean = false,
     onOpenEqualizer: () -> Unit = {},
     onOpenMoreFeatures: () -> Unit,
+    notificationSettings: @Composable () -> Unit,
     boxImagePath: String? = null,
     modelFile: File? = null,
     artworkActive: Boolean = true,
@@ -134,6 +136,7 @@ fun PodDetailPage(
                     dualDeviceSupported = dualDeviceSupported,
                     onOpenEqualizer = onOpenEqualizer,
                     onOpenMoreFeatures = onOpenMoreFeatures,
+                    notificationSettings = notificationSettings,
                     bottomContentPadding = bottomContentPadding
                 )
             }
@@ -180,6 +183,7 @@ fun PodDetailPage(
             dualDeviceSupported = dualDeviceSupported,
             onOpenEqualizer = onOpenEqualizer,
             onOpenMoreFeatures = onOpenMoreFeatures,
+            notificationSettings = notificationSettings,
             bottomContentPadding = bottomContentPadding
         )
     }
@@ -207,6 +211,7 @@ private fun LazyListScope.podControlItems(
     dualDeviceSupported: Boolean,
     onOpenEqualizer: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
+    notificationSettings: @Composable () -> Unit,
     bottomContentPadding: Dp
 ) {
     val spatialAudioValues = listOf(
@@ -304,6 +309,11 @@ private fun LazyListScope.podControlItems(
     item {
         AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             EarphoneFeatureLink(R.string.earphone_more_features, onOpen = onOpenMoreFeatures)
+        }
+    }
+    item {
+        Box(Modifier.padding(horizontal = 12.dp)) {
+            notificationSettings()
         }
     }
     item {

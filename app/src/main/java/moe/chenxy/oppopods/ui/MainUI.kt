@@ -62,6 +62,9 @@ import moe.chenxy.oppopods.ui.pages.EqualizerPage
 import moe.chenxy.oppopods.ui.pages.MoreEarphoneFeaturesPage
 import moe.chenxy.oppopods.ui.pages.RfcommDebugPage
 import moe.chenxy.oppopods.ui.pages.ThemeSettingsPage
+import moe.chenxy.oppopods.ui.pages.MiscellaneousSettingsPage
+import moe.chenxy.oppopods.ui.pages.SuperIslandSettingsPage
+import moe.chenxy.oppopods.ui.pages.FocusNotificationSettingsPage
 import moe.chenxy.oppopods.ui.pages.BlurEffectSettingsPage
 import moe.chenxy.oppopods.ui.pages.WallpaperSettingsPage
 import moe.chenxy.oppopods.ui.pages.LeAudioSettingsPage
@@ -91,6 +94,12 @@ sealed interface Screen : NavKey {
     data object About : Screen
     @Serializable
     data object Theme : Screen
+    @Serializable
+    data object MiscellaneousSettings : Screen
+    @Serializable
+    data object SuperIslandSettings : Screen
+    @Serializable
+    data object FocusNotificationSettings : Screen
     @Serializable
     data object BlurEffects : Screen
     @Serializable
@@ -728,44 +737,6 @@ fun MainUI(
                 onConnectedDeviceClick = { onConnectedDeviceClick() },
                 onDeviceDisconnect = { onDeviceDisconnect(it) },
                 onDismissConnectError = { showConnectErrorDialog = false },
-                desktopIconHidden = desktopIconHidden,
-                onDesktopIconHiddenChange = {
-                    desktopIconHidden.value = it
-                    setLauncherIconHidden(context, it)
-                },
-                logLevel = logLevel,
-                onLogLevelChange = {
-                    logLevel.value = it
-                    ConfigManager.updateLogLevel(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.android.bluetooth")
-                    broadcastConfigChanged(context, "com.milink.service")
-                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
-                },
-                islandMode = islandMode,
-                onIslandModeChange = {
-                    islandMode.value = it
-                    ConfigManager.updateIslandMode(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.android.bluetooth")
-                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
-                },
-                focusNotification = focusNotification,
-                onFocusNotificationChange = {
-                    focusNotification.value = it
-                    ConfigManager.updateFocusNotification(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
-                },
-                focusNotificationQuickActions = focusNotificationQuickActions,
-                onFocusNotificationQuickActionsChange = {
-                    focusNotificationQuickActions.value = it
-                    ConfigManager.updateFocusNotificationQuickActions(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
-                },
-                islandShowTimings = islandShowTimings,
-                onIslandShowTimingsChange = {
-                    islandShowTimings.value = it
-                    ConfigManager.updateIslandShowTimings(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.android.bluetooth")
-                },
                 appLanguage = appLanguage,
                 onAppLanguageChange = {
                     appLanguage.value = it
@@ -788,17 +759,6 @@ fun MainUI(
                     ConfigManager.updateMilinkCardFeatures(prefs, xposedService, it)
                     broadcastConfigChanged(context, "com.milink.service")
                 },
-                notificationClickAction = notificationClickAction,
-                onNotificationClickActionChange = {
-                    notificationClickAction.value = it
-                    ConfigManager.updateNotificationClickAction(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
-                },
-                moreClickAction = moreClickAction,
-                onMoreClickActionChange = {
-                    moreClickAction.value = it
-                    ConfigManager.updateMoreClickAction(prefs, xposedService, it)
-                },
                 onOpenRfcommDebug = { backStack.add(Screen.RfcommDebug) },
                 fakeDeviceId = fakeDeviceId,
                 onFakeDeviceIdChange = {
@@ -809,6 +769,9 @@ fun MainUI(
                     broadcastConfigChanged(context, "com.milink.service")
                     broadcastConfigChanged(context, "com.xiaomi.bluetooth")
                 },
+                onOpenFocusNotification = { backStack.add(Screen.FocusNotificationSettings) },
+                onOpenSuperIsland = { backStack.add(Screen.SuperIslandSettings) },
+                onOpenMiscellaneous = { backStack.add(Screen.MiscellaneousSettings) },
                 onOpenTheme = { backStack.add(Screen.Theme) },
                 onOpenLeAudio = { backStack.add(Screen.LeAudio) },
                 onOpenAbout = { backStack.add(Screen.About) },
@@ -835,6 +798,70 @@ fun MainUI(
                     ),
                 )
             }
+        }
+        entry<Screen.FocusNotificationSettings> {
+            FocusNotificationSettingsPage(
+                focusNotification = focusNotification,
+                onFocusNotificationChange = {
+                    focusNotification.value = it
+                    ConfigManager.updateFocusNotification(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
+                },
+                focusNotificationQuickActions = focusNotificationQuickActions,
+                onFocusNotificationQuickActionsChange = {
+                    focusNotificationQuickActions.value = it
+                    ConfigManager.updateFocusNotificationQuickActions(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
+                },
+                notificationClickAction = notificationClickAction,
+                onNotificationClickActionChange = {
+                    notificationClickAction.value = it
+                    ConfigManager.updateNotificationClickAction(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
+                },
+                moreClickAction = moreClickAction,
+                onMoreClickActionChange = {
+                    moreClickAction.value = it
+                    ConfigManager.updateMoreClickAction(prefs, xposedService, it)
+                },
+                onBack = { backStack.removeLast() },
+            )
+        }
+        entry<Screen.SuperIslandSettings> {
+            SuperIslandSettingsPage(
+                islandMode = islandMode,
+                onIslandModeChange = {
+                    islandMode.value = it
+                    ConfigManager.updateIslandMode(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.android.bluetooth")
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
+                },
+                islandShowTimings = islandShowTimings,
+                onIslandShowTimingsChange = {
+                    islandShowTimings.value = it
+                    ConfigManager.updateIslandShowTimings(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.android.bluetooth")
+                },
+                onBack = { backStack.removeLast() },
+            )
+        }
+        entry<Screen.MiscellaneousSettings> {
+            MiscellaneousSettingsPage(
+                desktopIconHidden = desktopIconHidden,
+                onDesktopIconHiddenChange = {
+                    desktopIconHidden.value = it
+                    setLauncherIconHidden(context, it)
+                },
+                logLevel = logLevel,
+                onLogLevelChange = {
+                    logLevel.value = it
+                    ConfigManager.updateLogLevel(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.android.bluetooth")
+                    broadcastConfigChanged(context, "com.milink.service")
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
+                },
+                onBack = { backStack.removeLast() },
+            )
         }
         entry<Screen.Theme> {
             ThemeSettingsPage(

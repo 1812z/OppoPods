@@ -1,0 +1,211 @@
+package moe.chenxy.oppopods.ui.pages
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
+import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.ui.components.AppearanceCard
+import moe.chenxy.oppopods.ui.components.AppearanceDropdown
+import moe.chenxy.oppopods.ui.components.AppearanceMultiDropdown
+import moe.chenxy.oppopods.ui.components.AppearancePage
+import top.yukonga.miuix.kmp.anim.folmeSpring
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+
+@Composable
+internal fun FocusNotificationSettingsPage(
+    focusNotification: MutableState<Boolean>,
+    onFocusNotificationChange: (Boolean) -> Unit,
+    focusNotificationQuickActions: MutableState<Boolean>,
+    onFocusNotificationQuickActionsChange: (Boolean) -> Unit,
+    notificationClickAction: MutableState<Int>,
+    onNotificationClickActionChange: (Int) -> Unit,
+    moreClickAction: MutableState<Int>,
+    onMoreClickActionChange: (Int) -> Unit,
+    onBack: () -> Unit,
+) {
+    val notificationClickActionValues = listOf(
+        ConfigManager.NOTIFICATION_CLICK_MODULE_POPUP,
+        ConfigManager.NOTIFICATION_CLICK_SYSTEM_SETTINGS,
+        ConfigManager.NOTIFICATION_CLICK_HEYTAP,
+    )
+    val notificationClickActionOptions = listOf(
+        stringResource(R.string.notification_click_module_popup),
+        stringResource(R.string.click_action_system_settings),
+        stringResource(R.string.click_action_heytap),
+    )
+    val moreClickActionValues = listOf(
+        ConfigManager.MORE_CLICK_HEYTAP,
+        ConfigManager.MORE_CLICK_SYSTEM_SETTINGS,
+        ConfigManager.MORE_CLICK_MODULE,
+    )
+    val moreClickActionOptions = listOf(
+        stringResource(R.string.click_action_heytap),
+        stringResource(R.string.click_action_system_settings),
+        stringResource(R.string.click_action_module),
+    )
+    val expandSpec: FiniteAnimationSpec<IntSize> =
+        folmeSpring(damping = 0.9f, response = 0.3f)
+    val shrinkSpec: FiniteAnimationSpec<IntSize> =
+        folmeSpring(damping = 1.0f, response = 0.3f)
+
+    AppearancePage(title = stringResource(R.string.focus_notification), onBack = onBack) {
+        item {
+            AppearanceCard {
+                SwitchPreference(
+                    title = stringResource(R.string.focus_notification),
+                    summary = stringResource(R.string.focus_notification_summary),
+                    checked = focusNotification.value,
+                    onCheckedChange = { onFocusNotificationChange(it) }
+                )
+                AnimatedVisibility(
+                    visible = focusNotification.value,
+                    enter = expandVertically(
+                        animationSpec = expandSpec,
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(animationSpec = tween(220, delayMillis = 40)),
+                    exit = shrinkVertically(
+                        animationSpec = shrinkSpec,
+                        shrinkTowards = Alignment.Top,
+                    ) + fadeOut(animationSpec = tween(120)),
+                ) {
+                    Column {
+                        SwitchPreference(
+                            title = stringResource(R.string.focus_notification_quick_actions),
+                            checked = focusNotificationQuickActions.value,
+                            onCheckedChange = onFocusNotificationQuickActionsChange,
+                        )
+                        AppearanceDropdown(
+                            title = stringResource(R.string.notification_click_action),
+                            summary = stringResource(R.string.notification_click_action_summary),
+                            items = notificationClickActionOptions,
+                            selectedIndex = notificationClickActionValues.indexOf(notificationClickAction.value).coerceAtLeast(0),
+                            onSelectedIndexChange = { onNotificationClickActionChange(notificationClickActionValues[it]) }
+                        )
+                        AnimatedVisibility(
+                            visible = notificationClickAction.value == ConfigManager.NOTIFICATION_CLICK_MODULE_POPUP,
+                            enter = expandVertically(
+                                animationSpec = expandSpec,
+                                expandFrom = Alignment.Top,
+                            ) + fadeIn(animationSpec = tween(220, delayMillis = 40)),
+                            exit = shrinkVertically(
+                                animationSpec = shrinkSpec,
+                                shrinkTowards = Alignment.Top,
+                            ) + fadeOut(animationSpec = tween(120)),
+                        ) {
+                            AppearanceDropdown(
+                                title = stringResource(R.string.more_click_action),
+                                summary = stringResource(R.string.more_click_action_summary),
+                                items = moreClickActionOptions,
+                                selectedIndex = moreClickActionValues.indexOf(moreClickAction.value).coerceAtLeast(0),
+                                onSelectedIndexChange = { onMoreClickActionChange(moreClickActionValues[it]) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SuperIslandSettingsPage(
+    islandMode: MutableState<Int>,
+    onIslandModeChange: (Int) -> Unit,
+    islandShowTimings: MutableState<Set<Int>>,
+    onIslandShowTimingsChange: (Set<Int>) -> Unit,
+    onBack: () -> Unit,
+) {
+    val islandModeValues = listOf(ConfigManager.ISLAND_MODE_NONE, ConfigManager.ISLAND_MODE_OFFICIAL, ConfigManager.ISLAND_MODE_MODULE)
+    val islandModeOptions = listOf(
+        stringResource(R.string.island_mode_none),
+        stringResource(R.string.island_mode_official),
+        stringResource(R.string.island_mode_module),
+    )
+    val islandShowTimingOptions = listOf(
+        ConfigManager.ISLAND_SHOW_TIMING_CONNECTED to stringResource(R.string.island_show_timing_connected),
+        ConfigManager.ISLAND_SHOW_TIMING_WEARING to stringResource(R.string.island_show_timing_wearing),
+        ConfigManager.ISLAND_SHOW_TIMING_REMOVED to stringResource(R.string.island_show_timing_removed),
+        ConfigManager.ISLAND_SHOW_TIMING_IN_CASE to stringResource(R.string.island_show_timing_in_case),
+    )
+    val islandShowTimingItems = islandShowTimingOptions.map { (value, text) ->
+        DropdownItem(
+            text = text,
+            selected = value in islandShowTimings.value,
+            onClick = {
+                val selected = islandShowTimings.value
+                onIslandShowTimingsChange(
+                    if (value in selected) selected - value else selected + value
+                )
+            },
+        )
+    }
+
+    AppearancePage(title = stringResource(R.string.island_mode), onBack = onBack) {
+        item {
+            AppearanceCard {
+                AppearanceDropdown(
+                    title = stringResource(R.string.island_mode),
+                    summary = stringResource(R.string.island_mode_summary),
+                    items = islandModeOptions,
+                    selectedIndex = islandModeValues.indexOf(islandMode.value).coerceAtLeast(0),
+                    onSelectedIndexChange = { onIslandModeChange(islandModeValues[it]) }
+                )
+                if (islandMode.value == ConfigManager.ISLAND_MODE_MODULE) {
+                    AppearanceMultiDropdown(
+                        title = stringResource(R.string.island_show_timing),
+                        summary = stringResource(R.string.island_show_timing_summary),
+                        items = islandShowTimingItems,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MiscellaneousSettingsPage(
+    desktopIconHidden: MutableState<Boolean>,
+    onDesktopIconHiddenChange: (Boolean) -> Unit,
+    logLevel: MutableState<Int>,
+    onLogLevelChange: (Int) -> Unit,
+    onBack: () -> Unit,
+) {
+    val logLevelValues = listOf(ConfigManager.LOG_LEVEL_OFF, ConfigManager.LOG_LEVEL_BASIC, ConfigManager.LOG_LEVEL_DEBUG)
+    val logLevelOptions = listOf(
+        stringResource(R.string.log_level_off),
+        stringResource(R.string.log_level_basic),
+        stringResource(R.string.log_level_debug),
+    )
+
+    AppearancePage(title = stringResource(R.string.settings_miscellaneous), onBack = onBack) {
+        item {
+            AppearanceCard {
+                AppearanceDropdown(
+                    title = stringResource(R.string.log_level),
+                    summary = stringResource(R.string.log_level_summary),
+                    items = logLevelOptions,
+                    selectedIndex = logLevelValues.indexOf(logLevel.value).coerceAtLeast(0),
+                    onSelectedIndexChange = { onLogLevelChange(logLevelValues[it]) }
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.hide_desktop_icon),
+                    summary = stringResource(R.string.hide_desktop_icon_summary),
+                    checked = desktopIconHidden.value,
+                    onCheckedChange = { onDesktopIconHiddenChange(it) }
+                )
+            }
+        }
+    }
+}
