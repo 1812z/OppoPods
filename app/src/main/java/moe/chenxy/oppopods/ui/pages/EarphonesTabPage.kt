@@ -37,7 +37,6 @@ internal fun EarphonesTabPage(
     dualDeviceSupported: Boolean,
     onOpenEqualizer: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
-    notificationSettings: @Composable () -> Unit,
     displayDualDeviceConnection: Boolean,
     onDualDeviceConnectionChange: (Boolean) -> Unit,
     spatialAudioSupported: Boolean,
@@ -86,7 +85,6 @@ internal fun EarphonesTabPage(
                 dualDeviceSupported = dualDeviceSupported,
                 onOpenEqualizer = onOpenEqualizer,
                 onOpenMoreFeatures = onOpenMoreFeatures,
-                notificationSettings = notificationSettings,
                 dualDeviceConnection = displayDualDeviceConnection,
                 onDualDeviceConnectionChange = onDualDeviceConnectionChange,
                 spatialAudioSupported = spatialAudioSupported,
@@ -108,7 +106,6 @@ internal fun EarphonesTabPage(
                 onConnectedDeviceClick = onConnectedDeviceClick,
                 onDeviceDisconnect = onDeviceDisconnect,
                 onDismissConnectError = onDismissConnectError,
-                notificationSettings = notificationSettings,
             )
         }
     }

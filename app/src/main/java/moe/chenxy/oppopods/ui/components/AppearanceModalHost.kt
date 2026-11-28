@@ -1,6 +1,7 @@
 // Adapted from HyperIsland (MIT, copyright 2026 1812z). See LICENSE-HyperIsland.txt.
 package moe.chenxy.oppopods.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.ui.LocalAppearance
 import moe.chenxy.oppopods.ui.components.liquid.rememberCombinedBackdrop
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -28,10 +31,14 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
 import top.yukonga.miuix.kmp.layout.DialogDefaults
+import top.yukonga.miuix.kmp.layout.DialogMotion
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 private class ModalLayer(val backdrop: LayerBackdrop?)
 
@@ -99,6 +106,42 @@ internal fun AppearanceDialog(
             material = appearanceMaterial(GlassDialogDefaults.material(), glassSettings),
             stroke = if (backdrop != null) GlassDialogDefaults.stroke() else null,
             onDismissRequest = { onDismissRequest?.invoke() },
+            onDismissFinished = onHidden,
+        ) {
+            ModalControlScope(glassEnabled, content)
+        }
+    }
+}
+
+@Composable
+internal fun AppearanceWindowDialog(
+    show: Boolean,
+    title: String,
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val glassEnabled = interfaceGlassEnabled()
+    val glassSettings = LocalAppearance.current.interfaceGlass
+    val radius = 32.dp
+    val shape = remember { GlassShape(radius) }
+    val containerColor = GlassDialogDefaults.containerColor()
+    AppearanceModalSurface(show, null) { backdrop, capture, onHidden ->
+        WindowDialog(
+            show = show,
+            modifier = capture.glassPanel(
+                backdrop = backdrop,
+                shape = shape,
+                material = appearanceMaterial(GlassDialogDefaults.material(), glassSettings),
+                stroke = GlassDialogDefaults.stroke().takeIf { backdrop != null },
+                shadow = null,
+                shading = false,
+                fallback = Modifier.clip(shape).background(containerColor),
+            ),
+            title = title,
+            backgroundColor = Color.Transparent,
+            cornerRadius = radius,
+            motion = if (glassEnabled) DialogMotion.Glass else DialogMotion.Default,
+            onDismissRequest = onDismissRequest,
             onDismissFinished = onHidden,
         ) {
             ModalControlScope(glassEnabled, content)

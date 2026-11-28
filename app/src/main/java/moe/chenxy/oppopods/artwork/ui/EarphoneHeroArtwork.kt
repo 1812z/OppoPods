@@ -51,6 +51,7 @@ internal fun EarphoneHeroArtwork(
     description: String,
     isActive: Boolean,
     modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.FillWidth,
 ) {
     key(modelFile?.path) {
         val asset by produceState<HeroAsset?>(null, modelFile) {
@@ -99,7 +100,7 @@ internal fun EarphoneHeroArtwork(
                 painter = rememberArtworkPainter(boxImagePath, R.drawable.img_box),
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth().alpha(if (assetReady) 0f else 1f),
-                contentScale = ContentScale.FillWidth,
+                contentScale = contentScale,
             )
             if (!assetFailed) {
                 when (val loaded = asset) {

@@ -1,0 +1,76 @@
+package moe.chenxy.oppopods.bluetooth
+
+import moe.chenxy.oppopods.config.A2dpPreference
+import moe.chenxy.oppopods.config.A2dpPreferences
+import moe.chenxy.oppopods.config.A2dpPreferences.BITS_16
+import moe.chenxy.oppopods.config.A2dpPreferences.BITS_24
+import moe.chenxy.oppopods.config.A2dpPreferences.RATE_48_KHZ
+import moe.chenxy.oppopods.config.A2dpPreferences.RATE_192_KHZ
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class A2dpPreferenceTest {
+    private val target = "00:11:22:33:44:AA"
+    private val other = "00:11:22:33:44:BB"
+
+    @Test
+    fun `requests require the saved device to be the sole active A2DP output`() {
+        assertTrue(canApplyA2dpPreference(target, target, listOf(target), sharing = false))
+        assertFalse(canApplyA2dpPreference(target, other, listOf(other), sharing = false))
+        assertFalse(canApplyA2dpPreference(target, target, listOf(target, other), sharing = false))
+        assertFalse(canApplyA2dpPreference(target, other, listOf(target, other), sharing = false))
+        assertFalse(canApplyA2dpPreference(target, target, listOf(target), sharing = true))
+        assertFalse(canApplyA2dpPreference(target, null, emptyList(), sharing = false))
+    }
+
+    @Test
+    fun `profiles keep separate preferences and ignore malformed entries`() {
+        val data = """{"$target":{"rate":8,"revision":2},"$other":{"rate":1},"other":{"rate":8},
+            "00:11:22:33:44:CC":{"rate":3},"00:00:00:00:00:00":{"rate":8}}"""
+        assertEquals(mapOf(target to A2dpPreference(8, 2), other to A2dpPreference(1)), A2dpPreferences.decode(data))
+        assertEquals(target, A2dpPreferences.addressKey("00:11:22:33:44:aa"))
+        assertNull(A2dpPreferences.addressKey("00:00:00:00:00:00"))
+        assertTrue(A2dpPreferences.decode(null).isEmpty())
+    }
+
+    @Test
+    fun `a bit depth only profile does not pin the sample rate`() {
+        val data = """{"$target":{"rate":32,"bits":2},"$other":{"bits":1},
+            "00:11:22:33:44:CC":{"bits":4},"00:11:22:33:44:DD":{}}"""
+        val profiles = A2dpPreferences.decode(data)
+        assertEquals(
+            mapOf(target to A2dpPreference(rate = RATE_192_KHZ, bits = BITS_24), other to A2dpPreference(bits = BITS_16)),
+            profiles,
+        )
+        val bitDepthOnly = profiles.getValue(other)
+        assertTrue(bitDepthOnly.matches(RATE_48_KHZ, BITS_16))
+        assertTrue(bitDepthOnly.matches(RATE_192_KHZ, BITS_16))
+        assertFalse(bitDepthOnly.matches(RATE_48_KHZ, BITS_24))
+    }
+
+    @Test
+    fun `both parameters must be supported by the same capability`() {
+        val capabilities = listOf(
+            A2dpFormatCapability(rates = RATE_48_KHZ, bits = BITS_16),
+            A2dpFormatCapability(rates = RATE_192_KHZ, bits = BITS_24),
+        )
+        assertTrue(capabilities.any { it.supports(RATE_192_KHZ, BITS_24) })
+        assertTrue(capabilities.any { it.supports(RATE_192_KHZ, 0) })
+        assertTrue(capabilities.any { it.supports(0, BITS_16) })
+        assertFalse(capabilities.any { it.supports(RATE_192_KHZ, BITS_16) })
+    }
+
+    @Test
+    fun `44 and 48 kHz capabilities cannot activate a 96 kHz request`() {
+        val capabilities = 1 or 2
+        assertTrue(supportsA2dpSampleRate(capabilities, 1))
+        assertTrue(supportsA2dpSampleRate(capabilities, 2))
+        assertFalse(supportsA2dpSampleRate(capabilities, 8))
+        assertFalse(supportsA2dpSampleRate(capabilities, RATE_192_KHZ))
+        assertFalse(supportsA2dpSampleRate(capabilities, 3))
+        assertFalse(supportsA2dpSampleRate(capabilities, 0))
+    }
+}

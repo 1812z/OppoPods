@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
+import moe.chenxy.oppopods.config.A2dpPreferences
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.hook.leaudio.OppoLeAudioHook
 import moe.chenxy.oppopods.hook.milink.MiLinkServiceHook
@@ -22,6 +23,13 @@ class HookEntry : XposedModule() {
                 loadHook(OppoLeAudioHook(), param.defaultClassLoader, param.packageName)
                 loadHook(HeadsetStateDispatcher, param.defaultClassLoader, param.packageName)
                 loadHook(BluetoothUpstreamHeadsetHook(), param.defaultClassLoader, param.packageName)
+                runCatching {
+                    A2dpSampleRateHook(getRemotePreferences(A2dpPreferences.PREFS_NAME)).apply {
+                        module = this@HookEntry
+                        appClassLoader = param.defaultClassLoader
+                        onHook()
+                    }
+                }.onFailure { Log.w(TAG, "A2DP sample rate hook unavailable", it) }
             }
             //"com.android.settings" -> loadHook(SettingsHeadsetHook, param.defaultClassLoader, param.packageName)
             "com.milink.service" -> loadHook(MiLinkServiceHook, param.defaultClassLoader, param.packageName)

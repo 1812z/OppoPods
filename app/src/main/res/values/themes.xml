@@ -10,4 +10,9 @@
         <item name="android:colorBackgroundCacheHint">@null</item>
     </style>
 
+    <style name="Theme.OppoPods.ConnectionPopup" parent="Theme.OppoPods.Popup">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+
 </resources>

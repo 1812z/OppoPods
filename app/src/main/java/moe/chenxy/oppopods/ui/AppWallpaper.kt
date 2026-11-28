@@ -78,7 +78,7 @@ internal class AppWallpaperState(
     suspend fun load() {
         image = withContext(Dispatchers.IO) {
             try {
-                file.openRead().use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+                readBackgroundBitmap(file)?.asImageBitmap()
             } catch (_: IOException) {
                 null
             }
@@ -98,7 +98,9 @@ internal class AppWallpaperState(
                             check(!file.baseFile.exists())
                             null
                         } else {
-                            save(uri).asImageBitmap()
+                            val bitmap = decodeBackgroundBitmap(context, uri)
+                            writeBackgroundBitmap(file, bitmap)
+                            bitmap.asImageBitmap()
                         }
                     }
                 }
@@ -108,30 +110,34 @@ internal class AppWallpaperState(
             }
         }
     }
+}
 
-    private fun save(uri: Uri): Bitmap {
-        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val width = info.size.width
-            val height = info.size.height
-            val longestEdge = maxOf(width, height)
-            if (longestEdge > MAX_WALLPAPER_IMAGE_EDGE) {
-                val scale = MAX_WALLPAPER_IMAGE_EDGE.toDouble() / longestEdge
-                decoder.setTargetSize(
-                    (width * scale).roundToInt().coerceAtLeast(1),
-                    (height * scale).roundToInt().coerceAtLeast(1),
-                )
-            }
+internal fun readBackgroundBitmap(file: AtomicFile): Bitmap? =
+    file.openRead().use { BitmapFactory.decodeStream(it) }
+
+internal fun decodeBackgroundBitmap(context: Context, uri: Uri): Bitmap =
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val width = info.size.width
+        val height = info.size.height
+        val longestEdge = maxOf(width, height)
+        if (longestEdge > MAX_WALLPAPER_IMAGE_EDGE) {
+            val scale = MAX_WALLPAPER_IMAGE_EDGE.toDouble() / longestEdge
+            decoder.setTargetSize(
+                (width * scale).roundToInt().coerceAtLeast(1),
+                (height * scale).roundToInt().coerceAtLeast(1),
+            )
         }
-        val output = file.startWrite()
-        try {
-            check(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 92, output))
-            file.finishWrite(output)
-        } catch (failure: Throwable) {
-            file.failWrite(output)
-            throw failure
-        }
-        return bitmap
+    }
+
+internal fun writeBackgroundBitmap(file: AtomicFile, bitmap: Bitmap) {
+    val output = file.startWrite()
+    try {
+        check(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 92, output))
+        file.finishWrite(output)
+    } catch (failure: Throwable) {
+        file.failWrite(output)
+        throw failure
     }
 }
 
@@ -156,31 +162,38 @@ internal fun AppWallpaperImage(
     modifier: Modifier = Modifier,
 ) {
     val image = wallpaper.image ?: return
+    AdjustedBackgroundImage(
+        image = image,
+        blurRadius = wallpaper.blurRadius.coerceIn(0, MAX_WALLPAPER_BLUR_RADIUS).toInt(),
+        brightness = wallpaper.brightness.coerceIn(0, MAX_WALLPAPER_BRIGHTNESS).toInt(),
+        darkBrightness = wallpaper.darkBrightness.coerceIn(0, MAX_WALLPAPER_DARK_BRIGHTNESS).toInt(),
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun AdjustedBackgroundImage(
+    image: ImageBitmap,
+    blurRadius: Int,
+    brightness: Int,
+    darkBrightness: Int,
+    modifier: Modifier = Modifier,
+) {
     // 深色主题（含强制深色、Monet 深色）下再乘一次「深色亮度」，判定用实际 background 亮度而不是
     // isSystemInDarkTheme，否则「主题强制深色 + 系统浅色」时不会压暗（与 AppCard 的 isDark 同口径）。
     val darkTheme = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val brightness = (
-        wallpaper.brightness.coerceIn(0, MAX_WALLPAPER_BRIGHTNESS).toFloat() /
-            MAX_WALLPAPER_BRIGHTNESS.toFloat() *
-            if (darkTheme) {
-                wallpaper.darkBrightness.coerceIn(0, MAX_WALLPAPER_DARK_BRIGHTNESS).toFloat() /
-                    MAX_WALLPAPER_DARK_BRIGHTNESS.toFloat()
-            } else {
-                1f
-            }
-        ).coerceIn(0f, 1f)
-    val colorFilter = remember(brightness) {
-        if (brightness == 1f) {
+    val scale = brightness / 100f * if (darkTheme) darkBrightness / 100f else 1f
+    val colorFilter = remember(scale) {
+        if (scale == 1f) {
             null
         } else {
-            ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(brightness, brightness, brightness, 1f) })
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(scale, scale, scale, 1f) })
         }
     }
-    val blurRadius = wallpaper.blurRadius.coerceIn(0, MAX_WALLPAPER_BLUR_RADIUS).toInt().dp
     Image(
         bitmap = image,
         contentDescription = null,
-        modifier = modifier.blur(blurRadius, BlurredEdgeTreatment.Rectangle),
+        modifier = modifier.blur(blurRadius.dp, BlurredEdgeTreatment.Rectangle),
         contentScale = ContentScale.Crop,
         colorFilter = colorFilter,
     )

@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import moe.chenxy.oppopods.OppoPodsApp
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.config.A2dpPreferences
 import moe.chenxy.oppopods.artwork.PodImagePrefs
 import moe.chenxy.oppopods.artwork.ui.rememberArtworkPicker
 import moe.chenxy.oppopods.pods.CalibrationCommand
@@ -58,10 +59,15 @@ import moe.chenxy.oppopods.pods.WearState
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.pods.detectDeviceCapabilities
 import moe.chenxy.oppopods.ui.pages.AboutPage
+import moe.chenxy.oppopods.ui.pages.ConnectionPopupSettingsPage
+import moe.chenxy.oppopods.ui.popup.rememberConnectionPopupSettings
+import moe.chenxy.oppopods.ui.pages.A2dpParametersPage
 import moe.chenxy.oppopods.ui.pages.EqualizerPage
 import moe.chenxy.oppopods.ui.pages.MoreEarphoneFeaturesPage
 import moe.chenxy.oppopods.ui.pages.RfcommDebugPage
 import moe.chenxy.oppopods.ui.pages.ThemeSettingsPage
+import moe.chenxy.oppopods.ui.pages.BehaviorSettingsPage
+import moe.chenxy.oppopods.ui.pages.DeviceInterconnectionSettingsPage
 import moe.chenxy.oppopods.ui.pages.MiscellaneousSettingsPage
 import moe.chenxy.oppopods.ui.pages.SuperIslandSettingsPage
 import moe.chenxy.oppopods.ui.pages.FocusNotificationSettingsPage
@@ -95,11 +101,17 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Theme : Screen
     @Serializable
+    data object BehaviorSettings : Screen
+    @Serializable
+    data object DeviceInterconnectionSettings : Screen
+    @Serializable
     data object MiscellaneousSettings : Screen
     @Serializable
     data object SuperIslandSettings : Screen
     @Serializable
     data object FocusNotificationSettings : Screen
+    @Serializable
+    data object ConnectionPopupSettings : Screen
     @Serializable
     data object BlurEffects : Screen
     @Serializable
@@ -109,7 +121,9 @@ sealed interface Screen : NavKey {
     @Serializable
     data object Equalizer : Screen
     @Serializable
-    data object MoreEarphoneFeatures : Screen
+    data class MoreEarphoneFeatures(val address: String = "") : Screen
+    @Serializable
+    data class A2dpParameters(val address: String, val name: String) : Screen
     @Serializable
     data class FitTest(val address: String) : Screen
     @Serializable
@@ -162,6 +176,7 @@ fun MainUI(
     val pageBottomContentPadding = 28.dp
     // Auto game mode preference (persisted)
     val prefs = remember { context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
+    val popupSettings = rememberConnectionPopupSettings(prefs)
     val appConfig = remember { ConfigManager.refreshFromPrefs(prefs) }
     val autoGameMode = remember { mutableStateOf(appConfig.autoGameMode) }
     val milinkCardFeatures = remember { mutableStateOf(appConfig.milinkCardFeatures) }
@@ -720,7 +735,11 @@ fun MainUI(
                     displayCapabilities.customEqSupported,
                 dualDeviceSupported = displayCapabilities.dualDeviceSupported,
                 onOpenEqualizer = { backStack.add(Screen.Equalizer) },
-                onOpenMoreFeatures = { backStack.add(Screen.MoreEarphoneFeatures) },
+                onOpenMoreFeatures = {
+                    if (connectedDeviceAddress.isNotBlank()) {
+                        backStack.add(Screen.MoreEarphoneFeatures(connectedDeviceAddress))
+                    }
+                },
                 displayDualDeviceConnection = displayDualDeviceConnection,
                 onDualDeviceConnectionChange = { setDualDeviceConnection(it) },
                 spatialAudioSupported = displayCapabilities.spatialAudioSupported,
@@ -742,35 +761,12 @@ fun MainUI(
                     appLanguage.value = it
                     onAppLanguageChange(it)
                 },
-                autoGameMode = autoGameMode,
-                onAutoGameModeChange = {
-                    autoGameMode.value = it
-                    ConfigManager.updateAutoGameMode(prefs, xposedService, it)
-                    Intent(OppoPodsAction.ACTION_AUTO_GAME_MODE_CHANGED).apply {
-                        setPackage("com.android.bluetooth")
-                        putExtra("enabled", it)
-                        addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-                        context.sendBroadcast(this)
-                    }
-                },
-                milinkCardFeatures = milinkCardFeatures,
-                onMilinkCardFeaturesChange = {
-                    milinkCardFeatures.value = it
-                    ConfigManager.updateMilinkCardFeatures(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.milink.service")
-                },
                 onOpenRfcommDebug = { backStack.add(Screen.RfcommDebug) },
-                fakeDeviceId = fakeDeviceId,
-                onFakeDeviceIdChange = {
-                    fakeDeviceId.value = it
-                    ConfigManager.updateFakeDeviceId(prefs, xposedService, it)
-                    broadcastConfigChanged(context, "com.android.bluetooth")
-                    broadcastConfigChanged(context, "com.android.settings")
-                    broadcastConfigChanged(context, "com.milink.service")
-                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
-                },
+                onOpenConnectionPopup = { backStack.add(Screen.ConnectionPopupSettings) },
                 onOpenFocusNotification = { backStack.add(Screen.FocusNotificationSettings) },
                 onOpenSuperIsland = { backStack.add(Screen.SuperIslandSettings) },
+                onOpenDeviceInterconnection = { backStack.add(Screen.DeviceInterconnectionSettings) },
+                onOpenBehavior = { backStack.add(Screen.BehaviorSettings) },
                 onOpenMiscellaneous = { backStack.add(Screen.MiscellaneousSettings) },
                 onOpenTheme = { backStack.add(Screen.Theme) },
                 onOpenLeAudio = { backStack.add(Screen.LeAudio) },
@@ -798,6 +794,9 @@ fun MainUI(
                     ),
                 )
             }
+        }
+        entry<Screen.ConnectionPopupSettings> {
+            ConnectionPopupSettingsPage(settings = popupSettings, onBack = { backStack.removeLast() })
         }
         entry<Screen.FocusNotificationSettings> {
             FocusNotificationSettingsPage(
@@ -841,6 +840,42 @@ fun MainUI(
                     islandShowTimings.value = it
                     ConfigManager.updateIslandShowTimings(prefs, xposedService, it)
                     broadcastConfigChanged(context, "com.android.bluetooth")
+                },
+                onBack = { backStack.removeLast() },
+            )
+        }
+        entry<Screen.DeviceInterconnectionSettings> {
+            DeviceInterconnectionSettingsPage(
+                milinkCardFeatures = milinkCardFeatures,
+                onMilinkCardFeaturesChange = {
+                    milinkCardFeatures.value = it
+                    ConfigManager.updateMilinkCardFeatures(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.milink.service")
+                },
+                fakeDeviceId = fakeDeviceId,
+                onFakeDeviceIdChange = {
+                    fakeDeviceId.value = it
+                    ConfigManager.updateFakeDeviceId(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.android.bluetooth")
+                    broadcastConfigChanged(context, "com.android.settings")
+                    broadcastConfigChanged(context, "com.milink.service")
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
+                },
+                onBack = { backStack.removeLast() },
+            )
+        }
+        entry<Screen.BehaviorSettings> {
+            BehaviorSettingsPage(
+                autoGameMode = autoGameMode,
+                onAutoGameModeChange = {
+                    autoGameMode.value = it
+                    ConfigManager.updateAutoGameMode(prefs, xposedService, it)
+                    Intent(OppoPodsAction.ACTION_AUTO_GAME_MODE_CHANGED).apply {
+                        setPackage("com.android.bluetooth")
+                        putExtra("enabled", it)
+                        addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                        context.sendBroadcast(this)
+                    }
                 },
                 onBack = { backStack.removeLast() },
             )
@@ -902,10 +937,10 @@ fun MainUI(
                 )
             }
         }
-        entry<Screen.MoreEarphoneFeatures> {
+        entry<Screen.MoreEarphoneFeatures> { route ->
             EarphoneSubpageScaffold(R.string.earphone_more_features, onBack = { backStack.removeLast() }) { padding ->
-                val address = connectedDeviceAddress
-                if (!hookConnected.value || address.isBlank()) {
+                val address = route.address.ifBlank { connectedDeviceAddress }
+                if (!hookConnected.value || address.isBlank() || !connectedDeviceAddress.equals(address, ignoreCase = true)) {
                     CalibrationUnavailable(padding)
                 } else {
                     MoreEarphoneFeaturesPage(
@@ -921,8 +956,16 @@ fun MainUI(
                         earphone = earphonePrefs.value.firstOrNull { it.address.equals(address, ignoreCase = true) },
                         onOpenFitTest = { backStack.add(Screen.FitTest(address)) },
                         onOpenHearing = { backStack.add(Screen.Hearing(address)) },
+                        onOpenAudio = A2dpPreferences.addressKey(address)?.let { key ->
+                            { backStack.add(Screen.A2dpParameters(key, displayTitle)) }
+                        },
                     )
                 }
+            }
+        }
+        entry<Screen.A2dpParameters> { route ->
+            EarphoneSubpageScaffold(R.string.earphone_audio_parameters, onBack = { backStack.removeLast() }) { padding ->
+                A2dpParametersPage(padding, route.address, route.name, xposedService)
             }
         }
         entry<Screen.FitTest> { route ->

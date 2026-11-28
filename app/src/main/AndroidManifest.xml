@@ -6,6 +6,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <queries>
         <package android:name="com.heytap.headset" />
@@ -55,6 +56,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.popup.ConnectionPopupActivity"
+            android:theme="@style/Theme.OppoPods.ConnectionPopup"
+            android:taskAffinity="moe.chenxy.oppopods.connectionpopup"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:exported="true"
+            android:permission="android.permission.BLUETOOTH_PRIVILEGED" />
+        <receiver
+            android:name=".ui.popup.ConnectionPopupReceiver"
+            android:exported="true"
+            android:permission="android.permission.BLUETOOTH_PRIVILEGED" />
         <receiver
             android:name=".artwork.PodArtworkConnectionReceiver"
             android:exported="true"

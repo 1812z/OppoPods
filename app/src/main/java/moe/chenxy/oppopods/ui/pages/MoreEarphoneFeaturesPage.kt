@@ -31,6 +31,7 @@ internal fun MoreEarphoneFeaturesPage(
     earphone: EarphonePref?,
     onOpenFitTest: () -> Unit,
     onOpenHearing: () -> Unit,
+    onOpenAudio: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
@@ -44,6 +45,12 @@ internal fun MoreEarphoneFeaturesPage(
                 if (capability.hearingEnhancement) {
                     EarphoneFeatureLink(R.string.hearing_title, R.string.hearing_summary, onOpenHearing)
                 }
+            }
+        }
+        if (onOpenAudio != null) {
+            SmallTitle(text = stringResource(R.string.earphone_audio_parameters))
+            AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                EarphoneFeatureLink(R.string.a2dp_settings_title, R.string.a2dp_settings_summary, onOpenAudio)
             }
         }
         SmallTitle(text = stringResource(R.string.earphone_artwork_group))

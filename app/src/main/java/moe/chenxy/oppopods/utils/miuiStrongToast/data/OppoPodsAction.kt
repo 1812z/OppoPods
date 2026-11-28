@@ -5,6 +5,8 @@ object OppoPodsAction {
     const val ACTION_PODS_UI_CLOSED = "chen.action.oppopods.ui_closed"
     const val ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE = "chen.action.oppopods.module_bluetooth_service_alive"
     const val ACTION_PODS_CONNECTED = "chen.action.oppopods.pods_connected"
+    const val ACTION_PODS_CONNECTION_POPUP = "chen.action.oppopods.pods_connection_popup"
+    const val EXTRA_CONNECTION_POPUP_EVENT_TIME = "connection_popup_event_time"
     const val ACTION_PODS_ARTWORK_COLOR = "chen.action.oppopods.pods_artwork_color"
     const val ACTION_PODS_DISCONNECTED = "chen.action.oppopods.pods_disconnected"
     const val ACTION_CONNECT_POD_REQUEST = "chen.action.oppopods.connect_pod_request"

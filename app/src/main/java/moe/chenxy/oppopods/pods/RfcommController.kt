@@ -24,6 +24,7 @@ import kotlinx.serialization.json.Json
 import moe.chenxy.oppopods.BuildConfig
 import moe.chenxy.oppopods.artwork.PodArtworkDownload
 import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.config.ConnectionPopupPreferences
 import moe.chenxy.oppopods.utils.MediaControl
 import moe.chenxy.oppopods.utils.SystemApisUtils
 import moe.chenxy.oppopods.utils.SystemApisUtils.setIconVisibility
@@ -92,6 +93,8 @@ object RfcommController {
     private var routeScanStarted = false
     private var appUiActive = false
     private var appUiActiveUntilMs = 0L
+    @Volatile
+    private var connectionPopupUpdatesUntilMs = 0L
 
     data class StatusSnapshot(
         val battery: BatteryParams?,
@@ -131,7 +134,7 @@ object RfcommController {
     }
 
     private fun changeUIBatteryStatus(status: BatteryParams) {
-        sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_BATTERY_CHANGED) {
+        sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_BATTERY_CHANGED, forConnectionPopup = true) {
             if (::mDevice.isInitialized) this.putExtra("address", mDevice.address)
             this.putExtra("status", status)
             putBatteryExtras(status)
@@ -349,9 +352,14 @@ object RfcommController {
         }
     }
 
-    private fun sendAppStatusBroadcast(action: String, fill: Intent.() -> Unit = {}) {
+    private fun sendAppStatusBroadcast(
+        action: String,
+        forConnectionPopup: Boolean = false,
+        fill: Intent.() -> Unit = {},
+    ) {
         val ctx = mContext ?: return
-        if (!isAppUiActive()) return
+        val popupNeedsUpdates = forConnectionPopup && SystemClock.elapsedRealtime() < connectionPopupUpdatesUntilMs
+        if (!isAppUiActive() && !popupNeedsUpdates) return
         Intent(action).apply {
             fill()
             this.`package` = BuildConfig.APPLICATION_ID
@@ -454,16 +462,17 @@ object RfcommController {
 
         if (shouldShowToast) {
             changeUIConnectionState("connected")
-                    sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
-                        this.putExtra("address", mDevice.address)
-                        this.putExtra("device_name", mDevice.name ?: cachedDeviceName)
-                        this.putExtra("product_id", currentProductId)
-                        this.putExtra("artwork_color", artworkColor ?: -1)
-                    }
-                    sendExternalPodsStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
-                        putExtra("device_name", mDevice.name ?: cachedDeviceName)
-                        putExtra("product_id", currentProductId)
+            sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
+                putExtra("address", mDevice.address)
+                putExtra("device_name", mDevice.name ?: cachedDeviceName)
+                putExtra("product_id", currentProductId)
+                putExtra("artwork_color", artworkColor ?: -1)
             }
+            sendExternalPodsStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
+                putExtra("device_name", mDevice.name ?: cachedDeviceName)
+                putExtra("product_id", currentProductId)
+            }
+            showConnectionPopup(batteryParams)
             if (shouldShowIsland(ConfigManager.ISLAND_SHOW_TIMING_CONNECTED)) {
                 MiuiStrongToastUtil.showPodsBatteryToastByMiuiBt(mContext!!, batteryParams, mDevice)
             }
@@ -569,6 +578,34 @@ object RfcommController {
 
         connectRfcomm(initialDelayMs = 500L)
 
+    }
+
+    private fun showConnectionPopup(battery: BatteryParams) {
+        val context = mContext ?: return
+        if (!ConnectionPopupPreferences.isEnabled(mPrefs)) return
+        val eventTime = SystemClock.elapsedRealtime()
+        connectionPopupUpdatesUntilMs = eventTime + 12_000L
+        val request = Intent(OppoPodsAction.ACTION_PODS_CONNECTION_POPUP).apply {
+            putExtra(OppoPodsAction.EXTRA_CONNECTION_POPUP_EVENT_TIME, eventTime)
+            putExtra("address", mDevice.address)
+            putExtra("device_name", mDevice.name ?: cachedDeviceName)
+            putExtra("product_id", currentProductId)
+            putExtra("artwork_color", artworkColor ?: -1)
+            putExtra("status", battery)
+        }
+        runCatching {
+            context.startActivity(Intent(request).apply {
+                setClassName(BuildConfig.APPLICATION_ID, "moe.chenxy.oppopods.ui.popup.ConnectionPopupActivity")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        }.onFailure { Log.w(TAG, "Could not launch connection popup from Bluetooth", it) }
+        // Some ROMs silently block the background Activity launch. The receiver can use the app's own overlay grant.
+        runCatching {
+            context.sendBroadcast(Intent(request).apply {
+                setClassName(BuildConfig.APPLICATION_ID, "moe.chenxy.oppopods.ui.popup.ConnectionPopupReceiver")
+                addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            })
+        }.onFailure { Log.w(TAG, "Could not deliver connection popup request", it) }
     }
 
     private fun sendExternalPodsStatusBroadcast(action: String, fill: Intent.() -> Unit = {}) {
@@ -803,7 +840,7 @@ object RfcommController {
             Log.d(TAG, "Product id received: $productId, model=${model?.modelName ?: "unknown"}")
             scheduleAutoGameModeOnConnect(waitForProductId = false)
             if (::mDevice.isInitialized && isConnected) {
-                sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
+                sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED, forConnectionPopup = true) {
                     putExtra("address", mDevice.address)
                     putExtra("device_name", mDevice.name ?: cachedDeviceName)
                     putExtra("product_id", productId)
@@ -822,7 +859,7 @@ object RfcommController {
             artworkColor = color
             if (::mDevice.isInitialized) {
                 val address = mDevice.address
-                sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_ARTWORK_COLOR) {
+                sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_ARTWORK_COLOR, forConnectionPopup = true) {
                     putExtra("address", address)
                     putExtra("artwork_color", color)
                 }
@@ -1028,9 +1065,10 @@ object RfcommController {
         mContext?.let {
             stopRoutesScan()
             cancelPodsNotificationByMiuiBt(context, device)
-            sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_DISCONNECTED) {
+            sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_DISCONNECTED, forConnectionPopup = true) {
                 putExtra("address", device.address)
             }
+            connectionPopupUpdatesUntilMs = 0L
             if (receiverRegistered) {
                 it.unregisterReceiver(broadcastReceiver)
                 receiverRegistered = false

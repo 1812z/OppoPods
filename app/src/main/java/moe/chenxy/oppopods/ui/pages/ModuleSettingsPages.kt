@@ -8,18 +8,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.artwork.ui.AutoArtworkDownloadPreference
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import moe.chenxy.oppopods.ui.components.AppearanceDropdown
 import moe.chenxy.oppopods.ui.components.AppearanceMultiDropdown
 import moe.chenxy.oppopods.ui.components.AppearancePage
+import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.anim.folmeSpring
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
@@ -169,6 +176,73 @@ internal fun SuperIslandSettingsPage(
                         items = islandShowTimingItems,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DeviceInterconnectionSettingsPage(
+    milinkCardFeatures: MutableState<Set<Int>>,
+    onMilinkCardFeaturesChange: (Set<Int>) -> Unit,
+    fakeDeviceId: MutableState<String>,
+    onFakeDeviceIdChange: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val milinkCardFeatureOptions = listOf(
+        ConfigManager.MILINK_CARD_GAME_MODE to stringResource(R.string.game_mode),
+        ConfigManager.MILINK_CARD_SPATIAL_AUDIO to stringResource(R.string.spatial_audio),
+    )
+    val milinkCardFeatureItems = milinkCardFeatureOptions.map { (value, text) ->
+        DropdownItem(
+            text = text,
+            selected = value in milinkCardFeatures.value,
+            onClick = {
+                val selected = milinkCardFeatures.value
+                onMilinkCardFeaturesChange(if (value in selected) selected - value else selected + value)
+            },
+        )
+    }
+
+    AppearancePage(title = stringResource(R.string.settings_device_interconnection), onBack = onBack) {
+        item {
+            AppearanceCard {
+                AppearanceMultiDropdown(
+                    title = stringResource(R.string.milink_card_features),
+                    summary = stringResource(R.string.milink_card_features_summary),
+                    items = milinkCardFeatureItems,
+                )
+                BasicComponent(
+                    title = stringResource(R.string.settings_spoofing_parameters),
+                    summary = stringResource(R.string.fake_device_id_summary),
+                )
+                AppearanceTextField(
+                    value = fakeDeviceId.value,
+                    onValueChange = { onFakeDeviceIdChange(it.trim()) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BehaviorSettingsPage(
+    autoGameMode: MutableState<Boolean>,
+    onAutoGameModeChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    AppearancePage(title = stringResource(R.string.settings_behavior), onBack = onBack) {
+        item {
+            AppearanceCard {
+                SwitchPreference(
+                    title = stringResource(R.string.auto_game_mode),
+                    checked = autoGameMode.value,
+                    onCheckedChange = onAutoGameModeChange,
+                )
+                AutoArtworkDownloadPreference()
             }
         }
     }

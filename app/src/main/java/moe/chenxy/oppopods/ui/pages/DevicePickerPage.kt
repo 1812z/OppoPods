@@ -74,7 +74,6 @@ fun DevicePickerPage(
     onConnectedDeviceClick: () -> Unit = {},
     onDeviceDisconnect: (BluetoothDevice) -> Unit = {},
     onDismissConnectError: () -> Unit = {},
-    notificationSettings: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     var hasPermission by remember {
@@ -117,9 +116,23 @@ fun DevicePickerPage(
         }
     }
 
+    if (!hasPermission) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.bt_permission_required))
+                Spacer(Modifier.height(16.dp))
+                AppearanceButton(
+                    text = stringResource(R.string.grant_permission),
+                    onClick = { permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+                )
+            }
+        }
+        return
+    }
+
     val btManager = context.getSystemService(BluetoothManager::class.java)
     val adapter = btManager?.adapter
-    val bluetoothEnabled = hasPermission && adapter?.isEnabled == true
+    val bluetoothEnabled = adapter?.isEnabled == true
     val pairedDevices = remember(hasPermission, bluetoothEnabled, bluetoothRefreshToken) {
         if (!bluetoothEnabled) emptyList() else adapter?.bondedDevices?.toList()?.sortedByDescending {
             it.name?.contains("oppo", ignoreCase = true) == true
@@ -136,79 +149,58 @@ fun DevicePickerPage(
                 bottom = bottomContentPadding + 12.dp,
             ),
         ) {
-            if (!hasPermission) {
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(stringResource(R.string.bt_permission_required))
-                        Spacer(Modifier.height(16.dp))
-                        AppearanceButton(
-                            text = stringResource(R.string.grant_permission),
-                            onClick = { permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) },
-                        )
-                    }
-                }
-            } else {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.select_device),
-                            color = MiuixTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = { showMacDialog.value = true }) {
-                            Icon(
-                                imageVector = MiuixIcons.Add,
-                                contentDescription = stringResource(R.string.input_mac_manually),
-                            )
-                        }
-                    }
-                }
-                if (pairedDevices.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (bluetoothEnabled) R.string.no_paired_devices else R.string.bluetooth_disabled
-                                ),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-                if (bluetoothEnabled) {
-                    items(pairedDevices, key = { it.address }) { device ->
-                        val connected = device.address == connectedDeviceAddress || (
-                            connectedDeviceAddress.isBlank() &&
-                                connectedDeviceName.isNotBlank() &&
-                                device.name == connectedDeviceName
-                        )
-                        DeviceRow(
-                            title = device.name ?: stringResource(R.string.unknown_device),
-                            summary = device.address,
-                            connected = connected,
-                            connecting = device.address == connectingDeviceAddress,
-                            onClick = { if (connected) onConnectedDeviceClick() else onDeviceSelected(device) },
-                            onDisconnect = { onDeviceDisconnect(device) },
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.select_device),
+                        color = MiuixTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { showMacDialog.value = true }) {
+                        Icon(
+                            imageVector = MiuixIcons.Add,
+                            contentDescription = stringResource(R.string.input_mac_manually),
                         )
                     }
                 }
             }
-            item {
-                Box(Modifier.padding(top = 12.dp)) {
-                    notificationSettings()
+            if (pairedDevices.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (bluetoothEnabled) R.string.no_paired_devices else R.string.bluetooth_disabled
+                            ),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+            if (bluetoothEnabled) {
+                items(pairedDevices, key = { it.address }) { device ->
+                    val connected = device.address == connectedDeviceAddress || (
+                        connectedDeviceAddress.isBlank() &&
+                            connectedDeviceName.isNotBlank() &&
+                            device.name == connectedDeviceName
+                    )
+                    DeviceRow(
+                        title = device.name ?: stringResource(R.string.unknown_device),
+                        summary = device.address,
+                        connected = connected,
+                        connecting = device.address == connectingDeviceAddress,
+                        onClick = { if (connected) onConnectedDeviceClick() else onDeviceSelected(device) },
+                        onDisconnect = { onDeviceDisconnect(device) },
+                    )
                 }
             }
         }
