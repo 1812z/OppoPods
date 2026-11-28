@@ -36,6 +36,7 @@ import moe.chenxy.oppopods.ui.AppTheme
 import moe.chenxy.oppopods.ui.AppearanceSettings
 import moe.chenxy.oppopods.ui.LocalAppearance
 import moe.chenxy.oppopods.ui.components.AppearanceModalHost
+import moe.chenxy.oppopods.utils.AppVisibility
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.OppoPodsAction
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
@@ -165,7 +166,18 @@ class ConnectionPopupActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (acceptRequest(intent)) setIntent(intent)
+        if (acceptRequest(intent)) {
+            setIntent(intent)
+        } else if (AppVisibility.isAppVisible) {
+            // The user is now inside the module UI, so a lingering popup makes no sense.
+            finish()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Same idea: once one of our own screens takes over, the popup should go away.
+        if (AppVisibility.isAppVisible) finish()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -182,6 +194,8 @@ class ConnectionPopupActivity : ComponentActivity() {
         val event = intent.freshConnectionEvent() ?: return false
         if (event <= mostRecentConnection && event != restoredConnection) return false
         if (!ConnectionPopupPreferences.isEnabled(prefs)) return false
+        // Falls back to the in-process state in case the preference was not synced yet.
+        if (AppVisibility.isAppVisible) return false
         val address = intent.getStringExtra("address")?.takeIf { it.isNotBlank() } ?: return false
         val battery = intent.getParcelableExtra("status", BatteryParams::class.java) ?: return false
         mostRecentConnection = event
@@ -204,6 +218,7 @@ class ConnectionPopupReceiver : BroadcastReceiver() {
         if (event <= mostRecentConnection || !Settings.canDrawOverlays(context)) return
         val prefs = context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE)
         if (!ConnectionPopupPreferences.isEnabled(prefs)) return
+        if (AppVisibility.isAppVisible) return
         runCatching {
             context.startActivity(
                 Intent(intent).setClass(context, ConnectionPopupActivity::class.java)
