@@ -2,7 +2,6 @@ package moe.chenxy.oppopods.ui.pages
 
 import android.content.Context
 import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
@@ -225,7 +222,6 @@ private fun hasRequiredBluetoothScopes(service: XposedService?): Boolean {
 
 @Composable
 private fun SupportDevelopmentCard(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val accent = Color(0xFFE8544D)
     AppearanceCard(
         modifier = modifier.fillMaxWidth(),
         pressFeedbackType = PressFeedbackType.Tilt,
@@ -236,21 +232,7 @@ private fun SupportDevelopmentCard(modifier: Modifier = Modifier, onClick: () ->
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    painter = painterResource(R.drawable.ic_donate_heart),
-                    contentDescription = null,
-                    tint = accent,
-                )
-            }
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.support_development),
                     fontSize = 17.sp,
