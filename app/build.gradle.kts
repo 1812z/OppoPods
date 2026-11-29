@@ -17,13 +17,14 @@ apksign {
 android {
     namespace = "moe.chenxy.oppopods"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "moe.chenxy.oppopods"
         minSdk = 35
         targetSdk = 36
-        versionCode = 18
-        versionName = "2.3.0"
+        versionCode = 19
+        versionName = "2.3.1"
     }
 
     buildTypes {
