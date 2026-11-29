@@ -35,9 +35,8 @@ import moe.chenxy.oppopods.artwork.ui.rememberArtworkPainter
 import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import moe.chenxy.oppopods.ui.components.CodecBadge
-import moe.chenxy.oppopods.ui.components.rememberActiveCodec
-import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
-import moe.chenxy.oppopods.utils.miuiStrongToast.data.PodParams
+import moe.chenxy.oppopods.ui.components.HiResBadge
+import moe.chenxy.oppopods.ui.components.rememberActiveAudio
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -53,7 +52,7 @@ internal fun MyDevicesPage(
     onRequestPermission: () -> Unit,
     connectedAddress: String,
     connectingAddress: String?,
-    battery: BatteryParams,
+    hiResAudio: Boolean,
     contentPadding: PaddingValues,
     bottomContentPadding: Dp,
     onOpenDevice: () -> Unit,
@@ -96,7 +95,7 @@ internal fun MyDevicesPage(
         items(devices, key = { it.address }) { device ->
             val connected = device.address.equals(connectedAddress, ignoreCase = true)
             val connecting = device.address.equals(connectingAddress, ignoreCase = true)
-            val activeCodec = rememberActiveCodec(connectedAddress.takeIf { connected && hasPermission })
+            val activeAudio = rememberActiveAudio(connectedAddress.takeIf { connected && hasPermission })
             AppearanceCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
@@ -119,29 +118,24 @@ internal fun MyDevicesPage(
                             contentScale = ContentScale.Fit,
                             colorFilter = if (connected) null else grayscale,
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = device.name.ifBlank { stringResource(R.string.unknown_device) },
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    style = MiuixTheme.textStyles.headline1,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                activeCodec?.let { CodecBadge(it) }
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = device.name.ifBlank { stringResource(R.string.unknown_device) },
+                                color = MiuixTheme.colorScheme.onSurface,
+                                style = MiuixTheme.textStyles.headline1,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             if (connected) {
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    DeviceBattery(R.string.batt_left_pod, battery.left)
-                                    DeviceBattery(R.string.batt_right_pod, battery.right)
-                                    DeviceBattery(R.string.pod_case, battery.case)
+                                    activeAudio?.let { audio ->
+                                        CodecBadge(audio.codec)
+                                        audio.rateLabel?.let { CodecBadge(it) }
+                                    }
+                                    if (hiResAudio) HiResBadge()
                                 }
                             } else {
                                 Text(
@@ -178,23 +172,5 @@ internal fun MyDevicesPage(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DeviceBattery(label: Int, pod: PodParams?) {
-    Column {
-        Text(
-            text = stringResource(label),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            style = MiuixTheme.textStyles.body2,
-        )
-        Text(
-            text = pod?.battery?.takeIf { it in 0..100 && (pod.isConnected || (label == R.string.pod_case && it > 0)) }?.let {
-                stringResource(R.string.earphone_battery_percentage, it)
-            } ?: stringResource(R.string.earphone_battery_unknown),
-            color = MiuixTheme.colorScheme.onSurface,
-            style = MiuixTheme.textStyles.body2,
-        )
     }
 }

@@ -548,7 +548,7 @@ private fun EarphonesTabShell(
                     onRequestPermission = onRequestBluetoothPermission,
                     connectedAddress = connectedDeviceAddress,
                     connectingAddress = connectingDeviceAddress,
-                    battery = displayBattery,
+                    hiResAudio = displayHiRes,
                     contentPadding = pagePadding,
                     bottomContentPadding = pageBottomContentPadding,
                     onOpenDevice = onConnectedDeviceClick,
