@@ -9,6 +9,7 @@ import io.github.libxposed.service.XposedService
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import moe.chenxy.oppopods.bluetooth.EarphoneAddresses
 import moe.chenxy.oppopods.config.ConfigManager
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -73,6 +74,28 @@ object PodImagePrefs {
             json.decodeFromString(ListSerializer(EarphonePref.serializer()), raw)
         }.getOrDefault(emptyList())
     }
+
+    internal fun visibleEarphones(
+        history: List<EarphonePref>,
+        addresses: EarphoneAddresses,
+    ): List<EarphonePref> = history.mapNotNull { entry ->
+        addresses.controlAddress(entry.address)?.let { it to entry }
+    }.groupBy({ it.first }, { it.second }).map { (classic, group) ->
+        val preferred = group.firstOrNull { it.address.equals(classic, ignoreCase = true) } ?: group.first()
+        val box = group.firstOrNull { it.customBoxImage && it.boxImagePath != null }
+            ?: preferred.takeIf { it.boxImagePath != null }
+            ?: group.firstOrNull { it.boxImagePath != null }
+        preferred.copy(
+            address = classic,
+            name = preferred.name.ifBlank { group.firstNotNullOfOrNull { it.name.takeIf(String::isNotBlank) }.orEmpty() },
+            boxImagePath = box?.boxImagePath,
+            customBoxImage = box?.customBoxImage == true,
+            leftImagePath = preferred.leftImagePath ?: group.firstNotNullOfOrNull { it.leftImagePath },
+            rightImagePath = preferred.rightImagePath ?: group.firstNotNullOfOrNull { it.rightImagePath },
+            modelArtwork = preferred.modelArtwork ?: group.firstNotNullOfOrNull { it.modelArtwork },
+            lastConnectedAt = group.maxOf { it.lastConnectedAt },
+        )
+    }.sortedByDescending { it.lastConnectedAt }
 
     fun find(prefs: SharedPreferences, address: String): EarphonePref? {
         if (address.isBlank()) return null

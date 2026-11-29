@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +55,9 @@ import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
 import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import moe.chenxy.oppopods.OppoPodsApp
 import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.bluetooth.EarphoneAddresses
 import moe.chenxy.oppopods.bluetooth.earphoneProfiles
+import moe.chenxy.oppopods.bluetooth.isLeAudioOnly
 import moe.chenxy.oppopods.bluetooth.isOppoEarphoneName
 import moe.chenxy.oppopods.bluetooth.queryConnectedEarphones
 import moe.chenxy.oppopods.config.ConfigManager
@@ -144,6 +147,10 @@ sealed interface Screen : NavKey {
     data object RfcommDebug : Screen
 }
 
+private const val LE_AUDIO_ADDRESSES_PREF = "le_audio_classic_addresses"
+private const val ADDRESS_LOOKUP_WAIT_MS = 1_200L
+private const val STARTUP_CONNECTION_WAIT_MS = 8_000L
+
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun MainUI(
@@ -171,12 +178,14 @@ fun MainUI(
     val dualDeviceConnection = remember { mutableStateOf(false) }
     val hiRes = remember { mutableStateOf(false) }
     val tabs = remember { MainTab.entries.toList() }
-    var selectedTab by remember { mutableStateOf(if (openEarphones) MainTab.Earphones else MainTab.Module) }
-    var hasAppliedDefaultTab by remember { mutableStateOf(openEarphones) }
+    var selectedTab by rememberSaveable {
+        mutableStateOf(if (openEarphones) MainTab.Earphones else MainTab.Module)
+    }
+    var awaitingStartupDetails by rememberSaveable { mutableStateOf(!openEarphones) }
     var bluetoothState by remember { mutableStateOf(readBluetoothState(context)) }
     var xposedService by remember { mutableStateOf(OppoPodsApp.xposedService) }
-    var earphonesPage by remember { mutableStateOf(EarphonesPage.MyDevices) }
-    var detailDeviceAddress by remember { mutableStateOf<String?>(null) }
+    var earphonesPage by rememberSaveable { mutableStateOf(EarphonesPage.MyDevices) }
+    var detailDeviceAddress by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingPopupDetails by remember { mutableStateOf(false) }
     var showRestartScopeDialog by remember { mutableStateOf(false) }
     var restartingScopes by remember { mutableStateOf(false) }
@@ -208,6 +217,13 @@ fun MainUI(
     val eqPreset = remember { mutableStateOf(-1) }
     val eqDevicePresets = remember { mutableStateOf<List<EqDevicePreset>>(emptyList()) }
     val earphonePrefs = remember { mutableStateOf(PodImagePrefs.load(prefs)) }
+    var earphoneAddresses by remember(prefs) {
+        mutableStateOf(EarphoneAddresses.decode(prefs.getStringSet(LE_AUDIO_ADDRESSES_PREF, emptySet()).orEmpty()))
+    }
+    var waitingForAddresses by remember { mutableStateOf(true) }
+    val visibleEarphones = remember(earphonePrefs.value, earphoneAddresses) {
+        PodImagePrefs.visibleEarphones(earphonePrefs.value, earphoneAddresses)
+    }
     val artworkPicker = rememberArtworkPicker()
     val productId = remember { mutableStateOf<String?>(null) }
     var artworkColor by remember { mutableStateOf<Int?>(null) }
@@ -219,8 +235,8 @@ fun MainUI(
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
-    val detailConnected = hookConnected.value && connectedDeviceAddress.equals(detailDeviceAddress, ignoreCase = true)
-    val detailDevice = earphonePrefs.value.firstOrNull { it.address.equals(detailDeviceAddress, ignoreCase = true) }
+    val detailConnected = hookConnected.value && earphoneAddresses.same(connectedDeviceAddress, detailDeviceAddress)
+    val detailDevice = visibleEarphones.firstOrNull { earphoneAddresses.same(it.address, detailDeviceAddress) }
     val displayBattery = batterySnapshot.second.takeIf {
         batterySnapshot.first.equals(connectedDeviceAddress, ignoreCase = true)
     } ?: BatteryParams()
@@ -234,7 +250,7 @@ fun MainUI(
     val displayCapabilities = detectDeviceCapabilities(
         context = context,
         deviceName = displayTitle,
-        productId = productId.value.takeIf { connectedDeviceAddress.equals(detailDeviceAddress, ignoreCase = true) },
+        productId = productId.value.takeIf { earphoneAddresses.same(connectedDeviceAddress, detailDeviceAddress) },
     )
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
@@ -249,22 +265,68 @@ fun MainUI(
         onPauseOrDispose { }
     }
 
+    LaunchedEffect(Unit) {
+        delay(ADDRESS_LOOKUP_WAIT_MS)
+        waitingForAddresses = false
+    }
+
+    fun saveAddressRoles(updated: EarphoneAddresses) {
+        if (updated != earphoneAddresses) {
+            earphoneAddresses = updated
+            prefs.edit().putStringSet(LE_AUDIO_ADDRESSES_PREF, updated.encode()).apply()
+        }
+    }
+
     @SuppressLint("MissingPermission")
-    fun rememberDiscoveredEarphone(device: BluetoothDevice) {
+    fun refreshKnownAddressRoles() {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        val bonded = runCatching { adapter.bondedDevices }.getOrDefault(emptySet())
+        val historical = earphonePrefs.value.filter { isOppoEarphoneName(it.name) }.mapNotNull {
+            runCatching { adapter.getRemoteDevice(it.address) }.getOrNull()
+        }
+        val known = (bonded + historical).distinctBy { it.address }
+        val historicalAddresses = historical.mapTo(mutableSetOf()) { it.address }
+        val audioOnly = known.filter {
+            it.isLeAudioOnly(knownEarphone = it.address in historicalAddresses)
+        }.map { it.address }
+        saveAddressRoles(earphoneAddresses.update(EarphoneAddresses.decode(audioOnly)))
+    }
+
+    @SuppressLint("MissingPermission")
+    fun rememberDiscoveredEarphone(device: BluetoothDevice, leAudio: Boolean) {
+        if (device.isLeAudioOnly(knownEarphone = leAudio)) {
+            saveAddressRoles(earphoneAddresses.update(EarphoneAddresses.decode(listOf(device.address))))
+        } else if (!leAudio) {
+            saveAddressRoles(earphoneAddresses.confirmControlAddress(device.address))
+        }
+        val address = earphoneAddresses.controlAddress(device.address) ?: return
         val name = runCatching { device.name }.getOrNull() ?: return
-        if (isOppoEarphoneName(name) && earphonePrefs.value.none {
-                it.address.equals(device.address, ignoreCase = true)
-            }) {
-            earphonePrefs.value = PodImagePrefs.upsertConnected(prefs, xposedService, device.address, name)
+        if (isOppoEarphoneName(name) && earphonePrefs.value.none { earphoneAddresses.same(it.address, address) }) {
+            earphonePrefs.value = PodImagePrefs.upsertConnected(prefs, xposedService, address, name)
+        }
+    }
+
+    fun discoverEarphone(device: BluetoothDevice, leAudio: Boolean) {
+        if (leAudio && !device.isLeAudioOnly(knownEarphone = true) &&
+            !earphoneAddresses.isAudioOnly(device.address)
+        ) {
+            coroutineScope.launch {
+                // Give a pending platform mapping a chance to arrive before saving ambiguous LE discovery.
+                delay(ADDRESS_LOOKUP_WAIT_MS)
+                if (bluetoothState.enabled) rememberDiscoveredEarphone(device, leAudio = true)
+            }
+        } else {
+            rememberDiscoveredEarphone(device, leAudio)
         }
     }
 
     DisposableEffect(bluetoothState.enabled, bluetoothState.hasPermission) {
         var disposed = false
         if (bluetoothState.enabled && bluetoothState.hasPermission) {
+            refreshKnownAddressRoles()
             earphoneProfiles.forEach { profile ->
                 queryConnectedEarphones(context, profile) { devices ->
-                    if (!disposed) devices.forEach(::rememberDiscoveredEarphone)
+                    if (!disposed) devices.forEach { discoverEarphone(it, profile == BluetoothProfile.LE_AUDIO) }
                 }
             }
         }
@@ -281,7 +343,7 @@ fun MainUI(
     LaunchedEffect(openEarphones) {
         if (openEarphones) {
             while (backStack.size > 1) backStack.removeLast()
-            hasAppliedDefaultTab = true
+            awaitingStartupDetails = false
             selectedTab = MainTab.Earphones
             if (hookConnected.value && connectedDeviceAddress.isNotBlank()) {
                 detailDeviceAddress = connectedDeviceAddress
@@ -297,10 +359,10 @@ fun MainUI(
         }
     }
 
-    LaunchedEffect(hookConnected.value) {
-        if (hookConnected.value && !hasAppliedDefaultTab) {
-            selectedTab = MainTab.Earphones
-            hasAppliedDefaultTab = true
+    LaunchedEffect(awaitingStartupDetails) {
+        if (awaitingStartupDetails) {
+            delay(STARTUP_CONNECTION_WAIT_MS)
+            awaitingStartupDetails = false
         }
     }
 
@@ -320,7 +382,7 @@ fun MainUI(
     }
 
     fun markDisconnected(address: String?) {
-        if (address == null || connectedDeviceAddress.equals(address, ignoreCase = true)) {
+        if (address == null || earphoneAddresses.same(connectedDeviceAddress, address)) {
             hookConnected.value = false
         }
     }
@@ -408,8 +470,9 @@ fun MainUI(
                     }
                     OppoPodsAction.ACTION_PODS_CONNECTED -> {
                         val address = p1.getStringExtra("address")?.takeIf { it.isNotBlank() } ?: return
+                        if (earphoneAddresses.isAudioOnly(address)) return
                         val deviceName = p1.getStringExtra("device_name").orEmpty()
-                        val requested = address.equals(connectingDeviceAddress, ignoreCase = true)
+                        val requested = earphoneAddresses.same(address, connectingDeviceAddress)
                         if (!address.equals(connectedDeviceAddress, ignoreCase = true)) {
                             productId.value = null
                             artworkColor = null
@@ -422,10 +485,13 @@ fun MainUI(
                             earphonePrefs.value = PodImagePrefs.upsertConnected(prefs, xposedService, address, deviceName)
                         }
                         hookConnected.value = true
-                        if (pendingPopupDetails) {
+                        val openAtStartup = awaitingStartupDetails && backStack.lastOrNull() == Screen.Main
+                        awaitingStartupDetails = false
+                        if (pendingPopupDetails || openAtStartup) {
                             pendingPopupDetails = false
                             detailDeviceAddress = address
                             earphonesPage = EarphonesPage.Controls
+                            selectedTab = MainTab.Earphones
                         }
                         if (requested) {
                             connectingDeviceAddress = null
@@ -442,9 +508,7 @@ fun MainUI(
                             "disconnected" -> markDisconnected(address)
                             "error" -> {
                                 markDisconnected(address)
-                                if (connectingDeviceAddress != null &&
-                                    connectingDeviceAddress.equals(address, ignoreCase = true)
-                                ) {
+                                if (earphoneAddresses.same(connectingDeviceAddress, address)) {
                                     connectingDeviceAddress = null
                                     showConnectErrorDialog = true
                                 }
@@ -459,6 +523,12 @@ fun MainUI(
                     OppoPodsAction.ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE -> {
                         lastBluetoothServiceAliveMs = SystemClock.elapsedRealtime()
                         bluetoothServiceResponsive = true
+                        if (sentFromPackage == "com.android.bluetooth") {
+                            p1.getStringArrayListExtra(OppoPodsAction.EXTRA_LE_AUDIO_ADDRESSES)?.let { entries ->
+                                saveAddressRoles(earphoneAddresses.update(EarphoneAddresses.decode(entries)))
+                                waitingForAddresses = false
+                            }
+                        }
                     }
 
                     BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
@@ -467,7 +537,11 @@ fun MainUI(
                         val device = p1.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                             ?: return
                         when (p1.getIntExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_DISCONNECTED)) {
-                            BluetoothProfile.STATE_CONNECTED -> rememberDiscoveredEarphone(device)
+                            BluetoothProfile.STATE_CONNECTED -> {
+                                val leAudio = p1.action == BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED
+                                if (leAudio) sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_PODS_UI_INIT)
+                                discoverEarphone(device, leAudio)
+                            }
                             BluetoothProfile.STATE_DISCONNECTING,
                             BluetoothProfile.STATE_DISCONNECTED -> {
                                 if (p1.action == BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED) {
@@ -477,10 +551,16 @@ fun MainUI(
                         }
                     }
 
+                    BluetoothDevice.ACTION_UUID,
                     BluetoothAdapter.ACTION_STATE_CHANGED,
                     BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
                         bluetoothState = readBluetoothState(context)
-                        if (!bluetoothState.enabled) markDisconnected(null)
+                        if (bluetoothState.enabled) {
+                            if (bluetoothState.hasPermission) refreshKnownAddressRoles()
+                            sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_PODS_UI_INIT)
+                        } else {
+                            markDisconnected(null)
+                        }
                     }
                 }
             }
@@ -515,6 +595,7 @@ fun MainUI(
             addAction(BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_UUID)
         }, Context.RECEIVER_EXPORTED)
 
         sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_PODS_UI_INIT)
@@ -599,12 +680,23 @@ fun MainUI(
 
     fun onDeviceSelected(device: BluetoothDevice) {
         if (connectingDeviceAddress != null) return
-        connectingDeviceAddress = device.address
+        if (device.isLeAudioOnly()) {
+            saveAddressRoles(earphoneAddresses.update(EarphoneAddresses.decode(listOf(device.address))))
+        }
+        val address = earphoneAddresses.controlAddress(device.address)
+        if (address == null) {
+            showConnectErrorDialog = true
+            return
+        }
+        val controlDevice = if (address == device.address) device else {
+            context.getSystemService(BluetoothManager::class.java)?.adapter?.getRemoteDevice(address) ?: return
+        }
+        connectingDeviceAddress = address
         showConnectErrorDialog = false
         selectedTab = MainTab.Earphones
         hookConnected.value = false
         Intent(OppoPodsAction.ACTION_CONNECT_POD_REQUEST).apply {
-            putExtra("device", device)
+            putExtra("device", controlDevice)
             setPackage("com.android.bluetooth")
             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             context.sendBroadcast(this)
@@ -687,13 +779,18 @@ fun MainUI(
     }
 
     fun requestDeviceConnection(address: String, connect: Boolean) {
+        val target = if (connect) {
+            earphoneAddresses.controlAddress(address) ?: return
+        } else {
+            connectedDeviceAddress.takeIf { earphoneAddresses.same(it, address) } ?: return
+        }
         val device = runCatching {
-            context.getSystemService(BluetoothManager::class.java)?.adapter?.getRemoteDevice(address)
+            context.getSystemService(BluetoothManager::class.java)?.adapter?.getRemoteDevice(target)
         }.getOrNull() ?: return
         if (connect) {
             onDeviceSelected(device)
         } else {
-            markDisconnected(address)
+            markDisconnected(target)
             Intent(OppoPodsAction.ACTION_DISCONNECT_POD_REQUEST).apply {
                 putExtra("device", device)
                 setPackage("com.android.bluetooth")
@@ -711,6 +808,7 @@ fun MainUI(
     }
 
     fun backToMyDevices() {
+        awaitingStartupDetails = false
         pendingPopupDetails = false
         earphonesPage = EarphonesPage.MyDevices
     }
@@ -725,9 +823,13 @@ fun MainUI(
     }
 
     fun openDevicePicker() {
+        awaitingStartupDetails = false
         pendingPopupDetails = false
         earphonesPage = EarphonesPage.AddDevice
         selectedTab = MainTab.Earphones
+        if (bluetoothState.enabled) {
+            sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_PODS_UI_INIT)
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -798,8 +900,10 @@ fun MainUI(
                 selectedTab = selectedTab,
                 onTabSelected = {
                     selectedTab = it
-                    hasAppliedDefaultTab = true
-                    if (it != MainTab.Earphones) backToMyDevices()
+                    awaitingStartupDetails = false
+                    if (it != MainTab.Earphones && earphonesPage != EarphonesPage.Controls) {
+                        backToMyDevices()
+                    }
                 },
                 xposedService = xposedService,
                 bluetoothServiceResponsive = bluetoothServiceResponsive,
@@ -846,12 +950,16 @@ fun MainUI(
                 spatialAudioSupported = displayCapabilities.spatialAudioSupported,
                 spatialSoundSupported = displayCapabilities.spatialSoundSwitchSupported,
                 adaptiveModeEnabled = displayCapabilities.adaptiveSupported,
-                earphonePrefs = earphonePrefs.value,
+                earphonePrefs = visibleEarphones,
+                earphoneAddresses = earphoneAddresses,
+                waitingForAddresses = waitingForAddresses && bluetoothState.enabled,
                 artworkProductId = productId.value?.takeUnless { it == "000000" },
                 artworkColor = artworkColor,
                 artworkActive = selectedTab == MainTab.Earphones && backStack.lastOrNull() == Screen.Main,
-                connectedDeviceAddress = connectedDeviceAddress.takeIf { hookConnected.value }.orEmpty(),
-                connectingDeviceAddress = connectingDeviceAddress,
+                connectedDeviceAddress = if (hookConnected.value) {
+                    earphoneAddresses.controlAddress(connectedDeviceAddress).orEmpty()
+                } else "",
+                connectingDeviceAddress = connectingDeviceAddress?.let(earphoneAddresses::canonical),
                 showConnectErrorDialog = showConnectErrorDialog,
                 onDeviceSelected = { onDeviceSelected(it) },
                 onConnectedDeviceClick = { onConnectedDeviceClick() },

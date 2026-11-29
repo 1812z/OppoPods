@@ -5,6 +5,9 @@ import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.util.Log
 import android.widget.ImageView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +47,7 @@ import java.nio.ByteBuffer
 private sealed interface HeroAsset {
     data class Model(val model: VfxModel) : HeroAsset
     data class Picture(val drawable: Drawable) : HeroAsset
+    data object Unavailable : HeroAsset
 }
 
 @Composable
@@ -52,7 +58,10 @@ internal fun EarphoneHeroArtwork(
     isActive: Boolean,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.FillWidth,
+    showStaticWhileLoading: Boolean = true,
 ) {
+    var hasShownFallback by remember { mutableStateOf(false) }
+
     key(modelFile?.path) {
         val asset by produceState<HeroAsset?>(null, modelFile) {
             if (modelFile == null) return@produceState
@@ -76,9 +85,12 @@ internal fun EarphoneHeroArtwork(
                         }
                         HeroAsset.Picture(drawable)
                     } else {
-                        VfxModel.parse(bytes)?.let { HeroAsset.Model(it) }
+                        HeroAsset.Model(requireNotNull(VfxModel.parse(bytes)) { "Invalid earbud model" })
                     }
-                }.onFailure { Log.w("OppoPods-Artwork", "Could not load earbud model", it) }.getOrNull()
+                }.getOrElse {
+                    Log.w("OppoPods-Artwork", "Could not load earbud model", it)
+                    HeroAsset.Unavailable
+                }
             }
         }
         val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -91,15 +103,31 @@ internal fun EarphoneHeroArtwork(
             assetReady = false
         }
 
+        val fallbackNeeded = modelFile == null || asset == HeroAsset.Unavailable || assetFailed
+        val artworkAlpha by animateFloatAsState(
+            targetValue = if (assetReady && !fallbackNeeded) 1f else 0f,
+            animationSpec = if (showStaticWhileLoading) snap() else tween(durationMillis = 180),
+            label = "Earphone artwork reveal",
+        )
+        val staticAlpha = when {
+            fallbackNeeded -> 1f
+            showStaticWhileLoading || hasShownFallback -> 1f - artworkAlpha
+            else -> 0f
+        }
+        SideEffect {
+            // A model downloaded while the page is open can crossfade from the existing artwork.
+            if (fallbackNeeded) hasShownFallback = true
+        }
+
         Box(
             modifier = modifier.semantics { contentDescription = description },
             contentAlignment = Alignment.Center,
         ) {
-            // The 2D image also keeps the hero size stable while the model loads.
+            // Keep the hero measured at the same size while waiting for the first frame.
             Image(
                 painter = rememberArtworkPainter(boxImagePath, R.drawable.img_box),
                 contentDescription = null,
-                modifier = Modifier.fillMaxWidth().alpha(if (assetReady) 0f else 1f),
+                modifier = Modifier.fillMaxWidth().alpha(staticAlpha),
                 contentScale = contentScale,
             )
             if (!assetFailed) {
@@ -108,6 +136,7 @@ internal fun EarphoneHeroArtwork(
                         model = loaded.model,
                         active = canAnimate,
                         ready = assetReady,
+                        artworkAlpha = artworkAlpha,
                         modifier = Modifier.matchParentSize(),
                         onReady = onReady,
                         onFailure = onFailure,
@@ -115,11 +144,11 @@ internal fun EarphoneHeroArtwork(
                     is HeroAsset.Picture -> AnimatedHero(
                         drawable = loaded.drawable,
                         active = canAnimate,
-                        modifier = Modifier.matchParentSize().alpha(if (assetReady) 1f else 0f),
+                        modifier = Modifier.matchParentSize().alpha(artworkAlpha),
                         onReady = onReady,
                         onFailure = onFailure,
                     )
-                    null -> Unit
+                    HeroAsset.Unavailable, null -> Unit
                 }
             }
         }
@@ -165,6 +194,7 @@ private fun FilamentHero(
     model: VfxModel,
     active: Boolean,
     ready: Boolean,
+    artworkAlpha: Float,
     modifier: Modifier,
     onReady: () -> Unit,
     onFailure: () -> Unit,
@@ -174,7 +204,11 @@ private fun FilamentHero(
         runCatching { PodModelController(context, model, onReady, onFailure) }
             .onFailure { Log.w("OppoPods-Artwork", "Could not start Filament", it) }
             .getOrNull()
-    } ?: return
+    }
+    if (controller == null) {
+        LaunchedEffect(model) { onFailure() }
+        return
+    }
 
     DisposableEffect(controller, active) {
         if (active) controller.start()
@@ -184,7 +218,7 @@ private fun FilamentHero(
         AndroidView(
             factory = { controller.view },
             // TextureView must be drawn to create its surface.
-            modifier = Modifier.matchParentSize().alpha(if (ready) 1f else 0.01f),
+            modifier = Modifier.matchParentSize().alpha(artworkAlpha.coerceAtLeast(0.01f)),
             onRelease = { controller.release() },
             update = {},
         )

@@ -29,6 +29,7 @@ internal class LeAudioConnectionHook : HookContext() {
     private val main = Handler(Looper.getMainLooper())
     private val cfg get() = ConfigManager.current().leAudio
     private var adapter: Any? = null
+    private val addressLookup by lazy { LeAudioAddressLookup(findClass(AS)) }
     private val buds = ConcurrentHashMap.newKeySet<String>()
     private var classicAddress: String? = null
     private val userOff = ConcurrentHashMap.newKeySet<String>()
@@ -221,9 +222,7 @@ internal class LeAudioConnectionHook : HookContext() {
         if (members.any { it in selected }) return true
         // A selected classic address can map to LE members before CSIP group discovery completes.
         return selected.any { address ->
-            val linked = (invoke(adapter, "findLeAudioDevices", address) as? Collection<*>)
-                ?.filterIsInstance<BluetoothDevice>().orEmpty()
-            linked.any { it.address == device.address }
+            addressLookup.leDevices(adapter, address).any { it.address == device.address }
         }
     }
 
@@ -245,9 +244,8 @@ internal class LeAudioConnectionHook : HookContext() {
     private fun group(device: BluetoothDevice): List<BluetoothDevice> {
         val members = (invoke(lea, "getGroupDevices", groupId(device)) as? Collection<*>)
             ?.filterIsInstance<BluetoothDevice>().orEmpty()
-        val classic = invoke(adapter, "findBrDevice", device.address) as? BluetoothDevice
-        val mappedLe = (invoke(adapter, "findLeAudioDevices", (classic ?: device).address) as? Collection<*>)
-            ?.filterIsInstance<BluetoothDevice>().orEmpty()
+        val classic = addressLookup.classicDevice(adapter, device.address)
+        val mappedLe = addressLookup.leDevices(adapter, (classic ?: device).address)
         val previous = knownGroups[device.address].orEmpty().mapNotNull {
             invoke(adapter, "getRemoteDevice", it) as? BluetoothDevice
         }

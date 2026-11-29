@@ -107,6 +107,7 @@ fun PodDetailPage(
                     modelFile = modelFile,
                     description = podName,
                     isActive = artworkActive,
+                    showStaticWhileLoading = false,
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
                         .widthIn(max = 360.dp),
@@ -172,6 +173,7 @@ fun PodDetailPage(
                 modelFile = modelFile,
                 description = podName,
                 isActive = artworkActive,
+                showStaticWhileLoading = false,
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
                     .padding(vertical = 16.dp),

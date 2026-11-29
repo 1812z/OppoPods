@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.bluetooth.EarphoneAddresses
+import moe.chenxy.oppopods.bluetooth.isLeAudioOnly
 import moe.chenxy.oppopods.bluetooth.isOppoEarphoneName
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import moe.chenxy.oppopods.ui.components.AppearanceCard
@@ -57,8 +59,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @SuppressLint("MissingPermission")
 @Composable
-fun DevicePickerPage(
+internal fun DevicePickerPage(
     modifier: Modifier = Modifier,
+    earphoneAddresses: EarphoneAddresses,
     hasPermission: Boolean,
     onRequestPermission: () -> Unit,
     showMacDialog: Boolean,
@@ -85,7 +88,8 @@ fun DevicePickerPage(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED ||
-                    intent?.action == BluetoothDevice.ACTION_BOND_STATE_CHANGED
+                    intent?.action == BluetoothDevice.ACTION_BOND_STATE_CHANGED ||
+                    intent?.action == BluetoothDevice.ACTION_UUID
                 ) {
                     bluetoothRefreshToken++
                 }
@@ -94,6 +98,7 @@ fun DevicePickerPage(
         context.registerReceiver(receiver, IntentFilter().apply {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_UUID)
         }, Context.RECEIVER_EXPORTED)
         onDispose {
             runCatching { context.unregisterReceiver(receiver) }
@@ -117,8 +122,9 @@ fun DevicePickerPage(
     val btManager = context.getSystemService(BluetoothManager::class.java)
     val adapter = btManager?.adapter
     val bluetoothEnabled = adapter?.isEnabled == true
-    val pairedDevices = remember(hasPermission, bluetoothEnabled, bluetoothRefreshToken) {
-        adapter?.takeIf { bluetoothEnabled }?.bondedDevices.orEmpty()
+    val pairedDevices = remember(hasPermission, bluetoothEnabled, bluetoothRefreshToken, earphoneAddresses) {
+        val bonded = adapter?.takeIf { bluetoothEnabled }?.bondedDevices.orEmpty()
+        earphoneAddresses.controlDevices(bonded.filterNot { it.isLeAudioOnly() }) { it.address }
             .sortedByDescending { isOppoEarphoneName(it.name) }
     }
 
@@ -151,15 +157,16 @@ fun DevicePickerPage(
             }
         }
         if (bluetoothEnabled) {
-            items(pairedDevices, key = { it.address }) { device ->
-                val connected = device.address.equals(connectedDeviceAddress, ignoreCase = true)
+            items(pairedDevices, key = { earphoneAddresses.canonical(it.address) }) { device ->
+                val address = earphoneAddresses.canonical(device.address)
+                val connected = address == connectedDeviceAddress
                 DeviceRow(
                     title = device.name ?: stringResource(R.string.unknown_device),
-                    summary = device.address,
+                    summary = address,
                     connected = connected,
-                    connecting = device.address == connectingDeviceAddress,
+                    connecting = address == connectingDeviceAddress,
                     onClick = { if (connected) onConnectedDeviceClick() else onDeviceSelected(device) },
-                    onDisconnect = { onDeviceDisconnect(device.address) },
+                    onDisconnect = { onDeviceDisconnect(address) },
                 )
             }
         }

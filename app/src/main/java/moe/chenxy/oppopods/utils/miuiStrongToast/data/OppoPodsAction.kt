@@ -4,6 +4,7 @@ object OppoPodsAction {
     const val ACTION_PODS_UI_INIT = "chen.action.oppopods.ui_init"
     const val ACTION_PODS_UI_CLOSED = "chen.action.oppopods.ui_closed"
     const val ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE = "chen.action.oppopods.module_bluetooth_service_alive"
+    const val EXTRA_LE_AUDIO_ADDRESSES = "le_audio_addresses"
     const val ACTION_PODS_CONNECTED = "chen.action.oppopods.pods_connected"
     const val ACTION_PODS_CONNECTION_POPUP = "chen.action.oppopods.pods_connection_popup"
     const val EXTRA_CONNECTION_POPUP_EVENT_TIME = "connection_popup_event_time"

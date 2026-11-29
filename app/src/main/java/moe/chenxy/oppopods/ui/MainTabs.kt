@@ -38,6 +38,7 @@ import androidx.compose.ui.zIndex
 import io.github.libxposed.service.XposedService
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.artwork.EarphonePref
+import moe.chenxy.oppopods.bluetooth.EarphoneAddresses
 import moe.chenxy.oppopods.pods.NoiseControlMode
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.ui.dialogs.RestartScope
@@ -57,6 +58,7 @@ import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
@@ -115,6 +117,8 @@ internal fun MainTabsScaffold(
     spatialSoundSupported: Boolean,
     adaptiveModeEnabled: Boolean,
     earphonePrefs: List<EarphonePref>,
+    earphoneAddresses: EarphoneAddresses,
+    waitingForAddresses: Boolean,
     artworkProductId: String?,
     artworkColor: Int?,
     artworkActive: Boolean,
@@ -219,6 +223,8 @@ internal fun MainTabsScaffold(
                         earphonesPage = earphonesPage,
                         detailConnected = detailConnected,
                         earphonePrefs = earphonePrefs,
+                        earphoneAddresses = earphoneAddresses,
+                        waitingForAddresses = waitingForAddresses,
                         bluetoothEnabled = bluetoothEnabled,
                         hasBluetoothPermission = hasBluetoothPermission,
                         onRequestBluetoothPermission = onRequestBluetoothPermission,
@@ -354,6 +360,8 @@ private fun EarphonesTabShell(
     earphonesPage: EarphonesPage,
     detailConnected: Boolean,
     earphonePrefs: List<EarphonePref>,
+    earphoneAddresses: EarphoneAddresses,
+    waitingForAddresses: Boolean,
     bluetoothEnabled: Boolean,
     hasBluetoothPermission: Boolean,
     onRequestBluetoothPermission: () -> Unit,
@@ -469,6 +477,15 @@ private fun EarphonesTabShell(
                 }
             },
         ) { pagePadding ->
+            if (waitingForAddresses && page != EarphonesPage.Controls) {
+                Box(
+                    Modifier.fillMaxSize().padding(pagePadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    InfiniteProgressIndicator()
+                }
+                return@AppearanceScaffold
+            }
             val pageModifier = Modifier
                 .overScrollVertical()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -510,6 +527,7 @@ private fun EarphonesTabShell(
                 )
                 EarphonesPage.AddDevice -> DevicePickerPage(
                     modifier = pageModifier,
+                    earphoneAddresses = earphoneAddresses,
                     hasPermission = hasBluetoothPermission,
                     onRequestPermission = onRequestBluetoothPermission,
                     showMacDialog = showMacDialog && isCurrentPage,

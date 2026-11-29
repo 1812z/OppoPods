@@ -42,10 +42,14 @@ internal class MainTabsPagerState(
         navJob = coroutineScope.launch {
             val currentJob = coroutineContext.job
             try {
-                pagerState.animateScrollBy(
-                    value = scrollPixels,
-                    animationSpec = tween(easing = EaseInOut, durationMillis = duration),
-                )
+                if (layoutInfo.pageSize == 0) {
+                    pagerState.scrollToPage(targetPage)
+                } else {
+                    pagerState.animateScrollBy(
+                        value = scrollPixels,
+                        animationSpec = tween(easing = EaseInOut, durationMillis = duration),
+                    )
+                }
             } finally {
                 if (navJob == currentJob) {
                     isNavigating = false
