@@ -35,6 +35,8 @@ internal data class A2dpStatus(
     val leAudio: LeAudioStatus? = null,
     val routedTransport: MediaTransport? = null,
     val hasMediaRoute: Boolean = false,
+    val lhdcQuality: Int? = null,
+    val requestedLhdcQuality: Int? = null,
 )
 
 internal fun A2dpStatus.activeMediaTransport(): MediaTransport? = when {
@@ -46,15 +48,29 @@ internal fun A2dpStatus.activeMediaTransport(): MediaTransport? = when {
 }
 
 @Serializable
-internal data class A2dpCodecOption(val id: String, val name: String?, val formats: List<A2dpFormatCapability>)
+internal data class A2dpCodecOption(
+    val id: String,
+    val name: String?,
+    val formats: List<A2dpFormatCapability>,
+    val lhdcAbr: Int? = null,
+)
 
 @Serializable
-internal data class A2dpFormatCapability(val rates: Int, val bits: Int, val channels: Int = 0) {
+internal data class A2dpFormatCapability(val rates: Int, val bits: Int, val channels: Int = 0, val lhdcMaxQuality: Int? = null) {
     fun supports(rate: Int, depth: Int, channel: Int = 0): Boolean =
         (rate == 0 || supportsA2dpSampleRate(rates, rate)) &&
             (depth == 0 || (bits and depth) != 0) &&
             (channel == 0 || (channels and channel) != 0)
 }
+
+internal fun A2dpFormatCapability.supportsLhdcQuality(quality: Int?, abr: Int?): Boolean =
+    quality == null || (abr != null && (quality == abr ||
+        (lhdcMaxQuality != null && quality in 4 until abr && quality <= lhdcMaxQuality)))
+
+internal fun lhdcQualityIndex(codecSpecific1: Long): Int? =
+    (codecSpecific1 - 0x8000).takeIf { it in 0L..5L }?.toInt()?.plus(4)
+
+internal fun lhdcQualityBits(index: Int): Long = 0x8000L + index - 4
 
 internal fun canApplyA2dpPreference(
     address: String,

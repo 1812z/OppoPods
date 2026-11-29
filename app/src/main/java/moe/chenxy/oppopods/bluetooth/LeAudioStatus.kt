@@ -19,6 +19,24 @@ internal data class LeAudioFormat(
     val frameDuration: Int = 0,
     val octets: Int = 0,
 ) {
+    // At 44.1 kHz the LC3 frames contain 360 or 480 samples.
+    fun bitrateKbps(): Double? {
+        if (rate.countOneBits() != 1 || octets <= 0) return null
+        val hz = leAudioRatesHz.getOrNull(rate.countTrailingZeroBits()) ?: return null
+        val durationMs = when (frameDuration) {
+            1 -> if (hz == 44100) 360_000.0 / hz else 7.5
+            2 -> if (hz == 44100) 480_000.0 / hz else 10.0
+            else -> return null
+        }
+        return octets * 8.0 / durationMs
+    }
+
+    fun withBitrateContext(current: LeAudioFormat): LeAudioFormat =
+        copy(
+            rate = rate.takeIf { it != 0 } ?: current.rate,
+            frameDuration = frameDuration.takeIf { it != 0 } ?: current.frameDuration,
+        )
+
     fun matches(current: LeAudioFormat): Boolean =
         (rate == 0 || rate == current.rate) &&
             (bits == 0 || bits == current.bits) &&
@@ -33,12 +51,19 @@ internal data class LeAudioCapability(
     val minOctets: Int,
     val maxOctets: Int,
 ) {
+    val octetRange: IntRange?
+        get() = when {
+            minOctets > 0 && maxOctets >= minOctets -> minOctets..maxOctets
+            format.octets > 0 -> format.octets..format.octets
+            else -> null
+        }
+
     fun supports(request: LeAudioFormat): Boolean =
         supportsFlag(format.rate, request.rate) &&
             supportsFlag(format.bits, request.bits) &&
             supportsFlag(format.channels, request.channels) &&
             supportsFlag(format.frameDuration, request.frameDuration) &&
-            (request.octets == 0 || (minOctets > 0 && request.octets in minOctets..maxOctets))
+            (request.octets == 0 || octetRange?.contains(request.octets) == true)
 
     private fun supportsFlag(mask: Int, value: Int): Boolean =
         value == 0 || (value > 0 && value.countOneBits() == 1 && (mask and value) != 0)

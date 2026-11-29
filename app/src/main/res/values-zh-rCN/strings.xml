@@ -406,4 +406,10 @@
     <string name="notification_popup_bottom_area">弹窗底部区域</string>
     <string name="notification_popup_bottom_none">无</string>
     <string name="notification_popup_open_appearance">设置弹窗外观</string>
+    <string name="bluetooth_audio_lhdc_quality">LHDC 质量</string>
+    <string name="bluetooth_audio_lhdc_abr">自适应码率</string>
+    <string name="bluetooth_audio_lhdc_quality_index">LHDC 质量档 %1$d</string>
+    <string name="bluetooth_audio_le_bitrate">%1$.1f kbps/声道</string>
+    <string name="bluetooth_audio_le_target_bitrate">请求码率 %1$.1f kbps/声道</string>
+    <string name="bluetooth_audio_lhdc_target_bitrate">目标 %1$s kbps</string>
 </resources>

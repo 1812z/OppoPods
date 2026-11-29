@@ -72,12 +72,13 @@ internal class LeAudioParameters(
         if (!group.supportsCodecWrite()) return AudioParameterResult.UNAVAILABLE
         val status = callMethod(group.service, "getCodecStatus", group.id) ?: return AudioParameterResult.UNAVAILABLE
         val output = callMethod(status, "getOutputCodecConfig") ?: return AudioParameterResult.UNAVAILABLE
-        if (output.int("getCodecType") != codecType || request == LeAudioFormat() ||
-            outputCapabilities(status, output).none { it.supports(request) }
+        val format = if (request.octets > 0) request.withBitrateContext(readFormat(output)) else request
+        if (output.int("getCodecType") != codecType || format == LeAudioFormat() ||
+            outputCapabilities(status, output).none { it.supports(format) }
         ) {
             return AudioParameterResult.UNSUPPORTED
         }
-        val requestedOutput = buildCodec(builder(), codecType, request)
+        val requestedOutput = buildCodec(builder(), codecType, format)
         if (callMethod(status, "isOutputCodecConfigSelectable", requestedOutput) != true) {
             return AudioParameterResult.UNSUPPORTED
         }

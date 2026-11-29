@@ -407,4 +407,10 @@
     <string name="notification_popup_bottom_area">Popup bottom area</string>
     <string name="notification_popup_bottom_none">None</string>
     <string name="notification_popup_open_appearance">Set popup appearance</string>
+    <string name="bluetooth_audio_lhdc_quality">LHDC quality</string>
+    <string name="bluetooth_audio_lhdc_abr">Adaptive bitrate</string>
+    <string name="bluetooth_audio_lhdc_quality_index">LHDC quality index %1$d</string>
+    <string name="bluetooth_audio_le_bitrate">%1$.1f kbps/channel</string>
+    <string name="bluetooth_audio_le_target_bitrate">Requested bitrate %1$.1f kbps/channel</string>
+    <string name="bluetooth_audio_lhdc_target_bitrate">Target %1$s kbps</string>
 </resources>

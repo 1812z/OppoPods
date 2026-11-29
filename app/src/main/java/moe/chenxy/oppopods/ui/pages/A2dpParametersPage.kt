@@ -35,6 +35,7 @@ import moe.chenxy.oppopods.bluetooth.ACTION_CHANGE_AUDIO_PARAMETERS
 import moe.chenxy.oppopods.bluetooth.ACTION_QUERY_A2DP_STATUS
 import moe.chenxy.oppopods.bluetooth.A2dpLockState
 import moe.chenxy.oppopods.bluetooth.A2dpStatus
+import moe.chenxy.oppopods.bluetooth.supportsLhdcQuality
 import moe.chenxy.oppopods.bluetooth.AudioParameterCommand
 import moe.chenxy.oppopods.bluetooth.AudioParameterReply
 import moe.chenxy.oppopods.bluetooth.AudioParameterResult
@@ -266,29 +267,38 @@ private fun A2dpControls(
         status == null -> A2dpLockState.WAITING
         status.state == A2dpLockState.UNAVAILABLE || status.state == A2dpLockState.DISCONNECTED -> status.state
         status.requestedRate != saved.rate || status.requestedBits != saved.bits ||
-            status.requestedCodecId != saved.codecId || status.requestedChannel != saved.channel -> A2dpLockState.WAITING
+            status.requestedCodecId != saved.codecId || status.requestedChannel != saved.channel ||
+            status.requestedLhdcQuality != saved.lhdcQuality -> A2dpLockState.WAITING
         else -> status.state
     }
     val current = status?.takeIf { it.codecId != null || it.rate != 0 }
     val options = status?.codecs.orEmpty()
     val codecs = listOf(null) + options.map { it.id } + listOfNotNull(draft.codecId).filter { id -> options.none { it.id == id } }
     val effectiveId = draft.codecId ?: current?.codecId
-    val formats = options.firstOrNull { it.id == effectiveId }?.formats.orEmpty()
+    val option = options.firstOrNull { it.id == effectiveId }
+    val formats = option?.formats.orEmpty()
+    val lhdcAbr = option?.lhdcAbr
     val sameCodec = effectiveId == current?.codecId
     fun effectiveChannel(value: Int) = value.takeIf { it != 0 } ?: if (sameCodec) current?.channel ?: 0 else 0
     val canEdit = status?.canApply == true && options.isNotEmpty()
-    val compatible = formats.any { it.supports(draft.rate, draft.bits, effectiveChannel(draft.channel)) }
+    val compatibleFormats = formats.filter { it.supports(draft.rate, draft.bits, effectiveChannel(draft.channel)) }
+    val compatible = compatibleFormats.any { it.supportsLhdcQuality(draft.lhdcQuality, lhdcAbr) }
 
     SmallTitle(stringResource(R.string.bluetooth_audio_a2dp))
     AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp)) {
         BasicComponent(
             title = stringResource(state.label(saved.rate)),
             summary = current?.let {
-                listOf(
+                listOfNotNull(
                     it.codec ?: stringResource(R.string.a2dp_unknown),
                     rateLabel(it.rate, current = true),
                     bitDepthLabel(it.bits),
                     channelLabel(it.channel),
+                    it.lhdcQuality?.let { quality ->
+                        lhdcQualityLabel(
+                            quality, options.firstOrNull { option -> option.id == it.codecId }?.lhdcAbr, it.rate,
+                        )
+                    },
                 ).joinToString(" · ")
             },
         )
@@ -328,6 +338,23 @@ private fun A2dpControls(
                     A2dpPreferences.channelModes.filter { channels -> formats.any { it.supports(draft.rate, draft.bits, channels) } },
                     draft.channel, canEdit, { channelLabel(it) },
                 ) { updateDraft(draft.copy(channel = it)) }
+                if (lhdcAbr != null) {
+                    AudioFlagDropdown(
+                        R.string.bluetooth_audio_lhdc_quality,
+                        (4..lhdcAbr).filter { index ->
+                            compatibleFormats.any { it.supportsLhdcQuality(index, lhdcAbr) }
+                        },
+                        draft.lhdcQuality ?: 0, canEdit, {
+                            val rate = draft.rate.takeIf { it != 0 } ?: if (sameCodec) current?.rate ?: 0 else 0
+                            lhdcQualityLabel(it, lhdcAbr, rate)
+                        },
+                    ) { index ->
+                        updateDraft(draft.copy(
+                            codecId = if (index == 0) draft.codecId else effectiveId,
+                            lhdcQuality = index.takeUnless { it == 0 },
+                        ))
+                    }
+                }
             }
             BasicComponent(
                 title = stringResource(R.string.a2dp_apply_now),
@@ -363,7 +390,9 @@ private fun LeAudioControls(
     val output = status?.output
     val capabilities = status?.selectable.orEmpty()
     val octets = if (octetsText.isEmpty()) 0 else octetsText.toIntOrNull() ?: -1
-    val request = draft.copy(octets = octets)
+    val rawRequest = draft.copy(octets = octets)
+    val bitrateContext = output?.let(draft::withBitrateContext) ?: draft
+    val request = if (octets > 0) bitrateContext.copy(octets = octets) else rawRequest
     val stateLabel = when {
         timedOut -> R.string.a2dp_state_unavailable
         waitingForStatus -> R.string.a2dp_state_waiting
@@ -377,13 +406,14 @@ private fun LeAudioControls(
         BasicComponent(
             title = stringResource(stateLabel),
             summary = output?.let {
-                listOf(
+                listOfNotNull(
                     status.codecName ?: stringResource(R.string.a2dp_unknown),
                     leRateLabel(it.rate),
                     leBitDepthLabel(it.bits),
                     channelLabel(it.channels),
                     frameLabel(it.frameDuration),
                     octetLabel(it.octets),
+                    it.bitrateKbps()?.let { bitrate -> stringResource(R.string.bluetooth_audio_le_bitrate, bitrate) },
                 ).joinToString(" · ")
             },
         )
@@ -411,10 +441,12 @@ private fun LeAudioControls(
                 draft.frameDuration, canSend, { frameLabel(it) },
             ) { updateDraft(draft.copy(frameDuration = it)) }
 
-            val ranges = capabilities.filter { it.supports(draft) && it.minOctets > 0 && it.minOctets <= it.maxOctets }
-                .map { it.minOctets to it.maxOctets }.distinct()
+            val ranges = capabilities.filter { it.supports(bitrateContext) }
+                .mapNotNull { it.octetRange }.distinct()
             if (ranges.isNotEmpty() || octetsText.isNotEmpty()) {
-                val rangeLabel = ranges.joinToString(" / ") { (min, max) -> if (min == max) "$min" else "$min–$max" }
+                val rangeLabel = ranges.joinToString(" / ") {
+                    if (it.first == it.last) "${it.first}" else "${it.first}–${it.last}"
+                }
                 AppearanceTextField(
                     value = octetsText,
                     onValueChange = { value -> if (value.length <= 5 && value.all { it in '0'..'9' }) updateOctets(value) },
@@ -424,6 +456,11 @@ private fun LeAudioControls(
                     singleLine = true,
                     useLabelAsPlaceholder = true,
                 )
+            }
+            if (request.octets > 0 && capabilities.any { it.supports(request) }) {
+                request.bitrateKbps()?.let {
+                    BasicComponent(title = stringResource(R.string.bluetooth_audio_le_target_bitrate, it))
+                }
             }
             BasicComponent(
                 title = stringResource(R.string.a2dp_apply_now),
@@ -489,6 +526,27 @@ private fun frameLabel(duration: Int): String = stringResource(
         else -> R.string.a2dp_unknown
     },
 )
+
+@Composable
+private fun lhdcQualityLabel(index: Int, abr: Int?, rate: Int): String {
+    if (index == abr) return stringResource(R.string.bluetooth_audio_lhdc_abr)
+    if (abr == 9) {
+        val target = when (index) {
+            4 -> "320"
+            5 -> "400"
+            6 -> when (rate) {
+                0 -> "480/500"
+                1 -> "480"
+                else -> "500"
+            }
+            7 -> "900"
+            8 -> "1000"
+            else -> null
+        }
+        if (target != null) return stringResource(R.string.bluetooth_audio_lhdc_target_bitrate, target)
+    }
+    return stringResource(R.string.bluetooth_audio_lhdc_quality_index, index)
+}
 
 @Composable
 private fun octetLabel(octets: Int): String =

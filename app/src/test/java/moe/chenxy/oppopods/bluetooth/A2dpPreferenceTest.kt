@@ -103,6 +103,40 @@ class A2dpPreferenceTest {
     }
 
     @Test
+    fun lhdcQualityUsesVersionSpecificAbrAndPeerLimits() {
+        val format = A2dpFormatCapability(RATE_48_KHZ, BITS_24, lhdcMaxQuality = 7)
+
+        assertTrue(format.supportsLhdcQuality(7, abr = 9))
+        assertFalse(format.supportsLhdcQuality(8, abr = 9))
+        assertTrue(format.supportsLhdcQuality(8, abr = 8))
+        assertTrue(format.supportsLhdcQuality(9, abr = 9))
+        assertFalse(format.supportsLhdcQuality(7, abr = null))
+        assertFalse(format.copy(lhdcMaxQuality = null).supportsLhdcQuality(7, abr = 9))
+        assertEquals(32773L, lhdcQualityBits(9))
+        assertEquals(9, lhdcQualityIndex(32773L))
+        assertNull(lhdcQualityIndex(0L))
+
+        val preference = A2dpPreference(codecId = "legacy:19", lhdcQuality = 7)
+        assertFalse(preference.matches(RATE_48_KHZ, BITS_24, "legacy:19", 2, 9))
+        assertTrue(preference.matches(RATE_48_KHZ, BITS_24, "legacy:19", 2, 7))
+    }
+
+    @Test
+    fun lc3OctetOnlyChangeKeepsTheNegotiatedRateAndFrameDuration() {
+        val current = LeAudioFormat(rate = 128, frameDuration = 2, octets = 100)
+        val request = LeAudioFormat(octets = 120).withBitrateContext(current)
+        val fixedCapability = LeAudioCapability(current.copy(octets = 120), 0, 0)
+
+        assertEquals(current.copy(octets = 120), request)
+        assertTrue(fixedCapability.supports(request))
+        assertFalse(fixedCapability.supports(request.copy(frameDuration = 1)))
+        assertFalse(fixedCapability.supports(request.copy(octets = 110)))
+        assertEquals(96.0, requireNotNull(request.bitrateKbps()), 0.001)
+        assertEquals(95.06, requireNotNull(LeAudioFormat(rate = 64, frameDuration = 1, octets = 97).bitrateKbps()), 0.01)
+        assertNull(LeAudioFormat(octets = 120).bitrateKbps())
+    }
+
+    @Test
     fun mediaRouteSelectsOnlyOneEditorEvenWhenBothProfilesReportActive() {
         val bothProfilesActive = A2dpStatus(
             state = A2dpLockState.SYSTEM,

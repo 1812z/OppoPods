@@ -13,13 +13,15 @@ internal data class A2dpPreference(
     val bits: Int = 0,
     val codecId: String? = null,
     val channel: Int = 0,
+    val lhdcQuality: Int? = null,
 ) {
     val followsSystem: Boolean
-        get() = rate == 0 && bits == 0 && codecId == null && channel == 0
+        get() = rate == 0 && bits == 0 && codecId == null && channel == 0 && lhdcQuality == null
 
-    fun matches(currentRate: Int, currentBits: Int, currentCodecId: String? = null, currentChannel: Int = 0): Boolean =
+    fun matches(currentRate: Int, currentBits: Int, currentCodecId: String? = null, currentChannel: Int = 0, currentLhdcQuality: Int? = null): Boolean =
         (rate == 0 || rate == currentRate) && (bits == 0 || bits == currentBits) &&
-            (codecId == null || codecId == currentCodecId) && (channel == 0 || channel == currentChannel)
+            (codecId == null || codecId == currentCodecId) && (channel == 0 || channel == currentChannel) &&
+            (lhdcQuality == null || lhdcQuality == currentLhdcQuality)
 }
 
 internal object A2dpPreferences {
@@ -52,7 +54,8 @@ internal object A2dpPreferences {
 
     private fun A2dpPreference.isValid() =
         (rate == 0 || rate in rates) && (bits == 0 || bits in bitDepths) &&
-            (channel == 0 || channel in channelModes) && (codecId == null || codecKey.matches(codecId))
+            (channel == 0 || channel in channelModes) && (codecId == null || codecKey.matches(codecId)) &&
+            (lhdcQuality == null || (codecId != null && lhdcQuality in 4..9))
 
     @Synchronized
     fun update(prefs: SharedPreferences, service: XposedService?, address: String, preference: A2dpPreference) {

@@ -25,6 +25,9 @@ import moe.chenxy.oppopods.bluetooth.ACTION_AUDIO_PARAMETER_RESULT
 import moe.chenxy.oppopods.bluetooth.ACTION_CHANGE_AUDIO_PARAMETERS
 import moe.chenxy.oppopods.bluetooth.ACTION_QUERY_A2DP_STATUS
 import moe.chenxy.oppopods.bluetooth.A2dpCodecOption
+import moe.chenxy.oppopods.bluetooth.lhdcQualityBits
+import moe.chenxy.oppopods.bluetooth.lhdcQualityIndex
+import moe.chenxy.oppopods.bluetooth.supportsLhdcQuality
 import moe.chenxy.oppopods.bluetooth.A2dpFormatCapability
 import moe.chenxy.oppopods.bluetooth.A2dpLockState
 import moe.chenxy.oppopods.bluetooth.A2dpStatus
@@ -65,6 +68,7 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         val name: String?,
         val config: Any,
         val format: A2dpFormatCapability,
+        val lhdcAbr: Int?,
     )
 
     private data class Codec(
@@ -76,6 +80,8 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         val channel: Int,
         val selectable: List<SelectableCodec>,
         val hasVendorScanMode: Boolean,
+        val lhdcQuality: Int?,
+        val lhdcLowLatency: Boolean,
     ) {
         fun options(target: String): List<SelectableCodec> = selectable.filter { it.id == target }
 
@@ -287,27 +293,48 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         val current = callMethod(status, "getCodecConfig") ?: return null
         val capabilities = (callMethod(status, "getCodecsSelectableCapabilities") as? List<*>).orEmpty()
         val selectable = capabilities.filterNotNull().map { config ->
+            val lhdcAbr = lhdcAbr(config)
             SelectableCodec(
                 id = codecId(config),
                 name = codecName(config),
                 config = config,
                 format = A2dpFormatCapability(
                     int(config, "getSampleRate"), int(config, "getBitsPerSample"), int(config, "getChannelMode"),
+                    lhdcAbr?.let { runCatching { int(config, "getPeerMaxQuality") }.getOrNull() },
                 ),
+                lhdcAbr,
             )
         }
         // HyperOS uses these aptX Adaptive values as commands to its scan controller.
         val vendorScan = int(current, "getCodecType") == 7 &&
             (callMethod(current, "getCodecSpecific4") as? Number)?.toLong()?.let { it > 0 } == true
+        val lhdc = lhdcAbr(current) != null
         return Codec(
             current, codecId(current), codecName(current), int(current, "getSampleRate"),
             int(current, "getBitsPerSample"), int(current, "getChannelMode"), selectable, vendorScan,
+            if (lhdc) lhdcQualityIndex(codecSpecific(current, 1)) else null,
+            lhdc && (codecSpecific(current, 3) and 1L) != 0L,
         )
     }
 
+    private fun lhdcAbr(config: Any): Int? {
+        if (!codecName(config).orEmpty().contains("LHDC", ignoreCase = true) ||
+            config.javaClass.methods.none { it.name == "getPeerMaxQuality" && it.parameterCount == 0 }
+        ) return null
+        return when (int(config, "getCodecType")) {
+            12, 13 -> 8
+            19 -> 9
+            else -> null
+        }
+    }
+
+    private fun codecSpecific(config: Any, index: Int) =
+        (callMethod(config, "getCodecSpecific$index") as Number).toLong()
+
     private fun Codec?.preferenceState(profile: A2dpPreference): A2dpLockState {
         if (this == null) return A2dpLockState.WAITING
-        if (profile.matches(rate, bits, id, channel)) return A2dpLockState.LOCKED
+        if (lhdcLowLatency) return A2dpLockState.INACTIVE
+        if (profile.matches(rate, bits, id, channel, lhdcQuality)) return A2dpLockState.LOCKED
         if (selectable.isEmpty()) return A2dpLockState.WAITING
         val target = profile.codecId ?: id
         if (target == id && hasVendorScanMode) return A2dpLockState.UNSUPPORTED
@@ -316,7 +343,11 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         val requestedChannel = profile.channel.takeIf { it != 0 } ?: if (target == id) channel else 0
         if (options.none { it.format.supports(profile.rate, 0, 0) }) return A2dpLockState.UNSUPPORTED_RATE
         if (options.none { it.format.supports(0, profile.bits, 0) }) return A2dpLockState.UNSUPPORTED_BITS
-        if (options.none { it.format.supports(profile.rate, profile.bits, requestedChannel) }) {
+        if (options.none {
+                it.format.supports(profile.rate, profile.bits, requestedChannel) &&
+                    it.format.supportsLhdcQuality(profile.lhdcQuality, it.lhdcAbr)
+            }
+        ) {
             return A2dpLockState.UNSUPPORTED_COMBINATION
         }
         return A2dpLockState.APPLYING
@@ -356,13 +387,15 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         }
         val priority = if (profile.codecId != null) 1_000_000 else int(config, "getCodecPriority")
         callMethod(builder, "setCodecPriority", priority)
-        callMethod(builder, "setSampleRate", profile.rate)
-        callMethod(builder, "setBitsPerSample", profile.bits)
+        val qualityChange = sameCodec && profile.lhdcQuality != null
+        callMethod(builder, "setSampleRate", if (qualityChange && profile.rate == 0) codec.rate else profile.rate)
+        callMethod(builder, "setBitsPerSample", if (qualityChange && profile.bits == 0) codec.bits else profile.bits)
         callMethod(builder, "setChannelMode", channel)
         if (sameCodec) {
             for (index in 1..4) {
-                callMethod(builder, "setCodecSpecific$index", callMethod(config, "getCodecSpecific$index"))
+                callMethod(builder, "setCodecSpecific$index", codecSpecific(config, index))
             }
+            profile.lhdcQuality?.let { callMethod(builder, "setCodecSpecific1", lhdcQualityBits(it)) }
         }
         val request = requireNotNull(callMethod(builder, "build"))
         if (sameCodec) {
@@ -380,6 +413,7 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
             requestedBits = profile.bits,
             requestedCodecId = profile.codecId,
             requestedChannel = profile.channel,
+            requestedLhdcQuality = profile.lhdcQuality,
         )
         val source = a2dpService() ?: return disconnected
         val route = readRoute(source)
@@ -408,10 +442,12 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
             requestedBits = profile.bits,
             codecId = codec?.id,
             codecs = codec?.selectable.orEmpty().groupBy { it.id }.map { (id, options) ->
-                A2dpCodecOption(id, options.first().name, options.map { it.format }.distinct())
+                A2dpCodecOption(id, options.first().name, options.map { it.format }.distinct(), options.first().lhdcAbr)
             },
             active = route.active?.address == address,
             canApply = ::setPreference.isInitialized && route.allows(address),
+            lhdcQuality = codec?.lhdcQuality,
+            requestedLhdcQuality = profile.lhdcQuality,
             requestedCodecId = profile.codecId,
             requestedChannel = profile.channel,
         )
@@ -465,6 +501,7 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
                 requestedBits = profile?.bits ?: 0,
                 requestedCodecId = profile?.codecId,
                 requestedChannel = profile?.channel ?: 0,
+                requestedLhdcQuality = profile?.lhdcQuality,
             )
         }
         val outputs = runCatching {
