@@ -264,6 +264,8 @@ internal fun DeviceInterconnectionSettingsPage(
 internal fun BehaviorSettingsPage(
     autoGameMode: MutableState<Boolean>,
     onAutoGameModeChange: (Boolean) -> Unit,
+    forceHeadsetIcon: MutableState<Boolean>,
+    onForceHeadsetIconChange: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     AppearancePage(title = stringResource(R.string.settings_behavior), onBack = onBack) {
@@ -273,6 +275,12 @@ internal fun BehaviorSettingsPage(
                     title = stringResource(R.string.auto_game_mode),
                     checked = autoGameMode.value,
                     onCheckedChange = onAutoGameModeChange,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.force_headset_icon),
+                    summary = stringResource(R.string.force_headset_icon_summary),
+                    checked = forceHeadsetIcon.value,
+                    onCheckedChange = onForceHeadsetIconChange,
                 )
                 AutoArtworkDownloadPreference()
             }

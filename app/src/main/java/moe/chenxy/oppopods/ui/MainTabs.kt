@@ -9,8 +9,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Back
@@ -319,15 +322,20 @@ private fun ModuleTabPage(
                 largeTitle = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    GlassIconButton(onClick = onOpenRfcommDebug) {
-                        Icon(imageVector = MiuixIcons.Months, contentDescription = "RFCOMM debug")
-                    }
-                    GlassIconButton(
-                        onClick = {
-                            if (!restartingScopes) onShowRestartScopeDialog()
-                        }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(imageVector = MiuixIcons.Refresh, contentDescription = "Restart scope")
+                        GlassIconButton(onClick = onOpenRfcommDebug) {
+                            Icon(imageVector = MiuixIcons.Months, contentDescription = "RFCOMM debug")
+                        }
+                        GlassIconButton(
+                            onClick = {
+                                if (!restartingScopes) onShowRestartScopeDialog()
+                            },
+                        ) {
+                            Icon(imageVector = MiuixIcons.Refresh, contentDescription = "Restart scope")
+                        }
                     }
                 },
             )
@@ -657,11 +665,23 @@ private fun EarphoneDetailActions(
     detailConnected: Boolean,
     onOpenSystemHeadsetSettings: () -> Unit,
 ) {
-    IconButton(enabled = detailConnected, onClick = onOpenSystemHeadsetSettings) {
-        Icon(
-            imageVector = MiuixIcons.Settings,
-            contentDescription = stringResource(R.string.click_action_system_settings),
-        )
+    GlassIconButton(
+        onClick = {
+            if (detailConnected) onOpenSystemHeadsetSettings()
+        },
+    ) {
+        if (detailConnected) {
+            Icon(
+                imageVector = MiuixIcons.Settings,
+                contentDescription = stringResource(R.string.click_action_system_settings),
+            )
+        } else {
+            Icon(
+                imageVector = MiuixIcons.Settings,
+                contentDescription = stringResource(R.string.click_action_system_settings),
+                tint = MiuixTheme.colorScheme.disabledOnSurface,
+            )
+        }
     }
 }
 

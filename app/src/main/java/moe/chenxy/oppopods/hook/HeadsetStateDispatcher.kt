@@ -19,6 +19,7 @@ import moe.chenxy.oppopods.bluetooth.earphoneProfiles
 import moe.chenxy.oppopods.bluetooth.isLeAudioOnly
 import moe.chenxy.oppopods.bluetooth.isOppoEarphoneName
 import moe.chenxy.oppopods.bluetooth.queryConnectedEarphones
+import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.hook.leaudio.LeAudioAddressLookup
 import moe.chenxy.oppopods.pods.RfcommController
 import moe.chenxy.oppopods.utils.SystemApisUtils.setIconVisibility
@@ -75,11 +76,17 @@ object HeadsetStateDispatcher : HookContext() {
 
                 val statusBarManager = context.getSystemService("statusbar") as StatusBarManager
                 if (currState == BluetoothHeadset.STATE_CONNECTED) {
-                    statusBarManager.setIconVisibility("wireless_headset", true)
+                    // 关闭"强制状态栏图标显示"时完全不碰图标，保留系统默认行为。
+                    if (ConfigManager.forceHeadsetIcon()) {
+                        statusBarManager.setIconVisibility("wireless_headset", true)
+                    }
                     if (!RfcommController.isTrackingPod(device)) {
                         RfcommController.connectPod(context, device, prefs)
                     }
                 } else if (currState == BluetoothHeadset.STATE_DISCONNECTING || currState == BluetoothHeadset.STATE_DISCONNECTED) {
+                    // 断开时是模块自己隐藏图标，需绕过 ForceStatusBarHeadsetIconGuard 的拦截，
+                    // 否则可能出现"耳机已断开但图标残留"。
+                    ForceStatusBarHeadsetIconGuard.allowModuleHide()
                     statusBarManager.setIconVisibility("wireless_headset", false)
                     if (RfcommController.isTrackingPod(device)) {
                         RfcommController.disconnectedPod(context, device)

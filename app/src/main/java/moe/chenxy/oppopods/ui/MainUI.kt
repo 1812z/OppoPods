@@ -211,6 +211,7 @@ fun MainUI(
     val islandMode = remember { mutableStateOf(appConfig.islandMode) }
     val focusNotification = remember { mutableStateOf(appConfig.focusNotification) }
     val focusNotificationQuickActions = remember { mutableStateOf(appConfig.focusNotificationQuickActions) }
+    val forceHeadsetIcon = remember { mutableStateOf(appConfig.forceHeadsetIcon) }
     val leAudioConfig = remember { mutableStateOf(appConfig.leAudio) }
     val islandShowTimings = remember { mutableStateOf(appConfig.islandShowTimings) }
     val spatialAudioMode = remember { mutableStateOf(prefs.getInt("spatial_audio_mode", ConfigManager.SPATIAL_AUDIO_OFF)) }
@@ -1098,6 +1099,14 @@ fun MainUI(
                         addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                         context.sendBroadcast(this)
                     }
+                },
+                forceHeadsetIcon = forceHeadsetIcon,
+                onForceHeadsetIconChange = {
+                    forceHeadsetIcon.value = it
+                    ConfigManager.updateForceHeadsetIcon(prefs, xposedService, it)
+                    // 两个进程里的守卫都要立刻跟随开关：关掉时放行系统隐藏，打开时补一次点亮。
+                    broadcastConfigChanged(context, "com.android.bluetooth")
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
                 },
                 onBack = { backStack.removeLast() },
             )

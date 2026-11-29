@@ -17,6 +17,7 @@ data class AppConfig(
     val milinkCardFeatures: Set<Int> = ConfigManager.DEFAULT_MILINK_CARD_FEATURES,
     val autoGameMode: Boolean = false,
     val focusNotification: Boolean = true,
+    val forceHeadsetIcon: Boolean = true,
     val leAudio: LeAudioConfig = LeAudioConfig(),
     val focusNotificationQuickActions: Boolean = true,
 )
@@ -34,6 +35,7 @@ object ConfigManager {
     const val PREF_KEY_MILINK_CARD_FEATURES = "milink_card_features"
     const val PREF_KEY_AUTO_GAME_MODE = "auto_game_mode"
     const val PREF_KEY_FOCUS_NOTIFICATION = "focus_notification"
+    const val PREF_KEY_FORCE_HEADSET_ICON = "force_headset_icon"
     const val PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS = "focus_notification_quick_actions"
     const val DEFAULT_FAKE_DEVICE_ID = "01010607"
     const val LOG_LEVEL_OFF = 0
@@ -101,6 +103,8 @@ object ConfigManager {
 
     fun focusNotification(): Boolean = current().focusNotification
 
+    fun forceHeadsetIcon(): Boolean = current().forceHeadsetIcon
+
     fun fakeSupport(): String = "${fakeDeviceId()},000000000000000010000000"
 
     fun updateFakeDeviceId(prefs: SharedPreferences, fakeDeviceId: String) {
@@ -154,6 +158,10 @@ object ConfigManager {
         save(prefs, service, current().copy(focusNotificationQuickActions = enabled))
     }
 
+    fun updateForceHeadsetIcon(prefs: SharedPreferences, service: XposedService?, enabled: Boolean) {
+        save(prefs, service, current().copy(forceHeadsetIcon = enabled))
+    }
+
     fun updateLeAudio(prefs: SharedPreferences, service: XposedService?, config: LeAudioConfig) {
         save(prefs, service, current().copy(leAudio = config.normalized()))
     }
@@ -191,6 +199,7 @@ object ConfigManager {
             .putBoolean(PREF_KEY_AUTO_GAME_MODE, config.autoGameMode)
             .putBoolean(PREF_KEY_FOCUS_NOTIFICATION, config.focusNotification)
             .putBoolean(PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS, config.focusNotificationQuickActions)
+            .putBoolean(PREF_KEY_FORCE_HEADSET_ICON, config.forceHeadsetIcon)
             .commit()
     }
 
@@ -210,6 +219,8 @@ object ConfigManager {
             ?.getBoolean(PREF_KEY_FOCUS_NOTIFICATION, true)
         val directQuickActions = prefs.takeIf { it.contains(PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS) }
             ?.getBoolean(PREF_KEY_FOCUS_NOTIFICATION_QUICK_ACTIONS, true)
+        val directForceHeadsetIcon = prefs.takeIf { it.contains(PREF_KEY_FORCE_HEADSET_ICON) }
+            ?.getBoolean(PREF_KEY_FORCE_HEADSET_ICON, true)
         val raw = prefs.getString(PREF_KEY_CONFIG_JSON, null)
         logPrefsSnapshot(source, prefs, directFakeDeviceId, raw)
         val config = raw?.let {
@@ -228,6 +239,7 @@ object ConfigManager {
                 autoGameMode = directAutoGameMode ?: config.autoGameMode,
                 focusNotification = directFocusNotification ?: config.focusNotification,
                 focusNotificationQuickActions = directQuickActions ?: config.focusNotificationQuickActions,
+                forceHeadsetIcon = directForceHeadsetIcon ?: config.forceHeadsetIcon,
             ).normalized()
         }
         return config.copy(
@@ -241,6 +253,7 @@ object ConfigManager {
             autoGameMode = directAutoGameMode ?: config.autoGameMode,
             focusNotification = directFocusNotification ?: config.focusNotification,
             focusNotificationQuickActions = directQuickActions ?: config.focusNotificationQuickActions,
+            forceHeadsetIcon = directForceHeadsetIcon ?: config.forceHeadsetIcon,
         ).normalized()
     }
 
@@ -314,6 +327,9 @@ object ConfigManager {
             }
             if (oldConfig.focusNotification != newConfig.focusNotification) {
                 add("focusNotification=${oldConfig.focusNotification}->${newConfig.focusNotification}")
+            }
+            if (oldConfig.forceHeadsetIcon != newConfig.forceHeadsetIcon) {
+                add("forceHeadsetIcon=${oldConfig.forceHeadsetIcon}->${newConfig.forceHeadsetIcon}")
             }
         }
     }

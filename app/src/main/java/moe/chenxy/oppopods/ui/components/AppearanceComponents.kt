@@ -294,8 +294,17 @@ internal fun AppearanceTopBar(
     bottomContent: @Composable () -> Unit = {},
 ) {
     val backdrop = if (LocalAppearance.current.topBarGlass) appearanceBackdrop() else null
+    // 回到顶部时 contentOffset 常残留极小的负值（列表整像素回弹），若只比较 `< 0f`
+    // 按钮玻璃会一直挂着不消失。顶栏完全展开即代表内容已回到顶部，直接判定为未滚动。
     val scrolled = remember(scrollBehavior) {
-        derivedStateOf { (scrollBehavior?.state?.contentOffset ?: 0f) < 0f }
+        derivedStateOf {
+            val state = scrollBehavior?.state ?: return@derivedStateOf false
+            if (state.heightOffsetLimit != 0f && state.collapsedFraction <= 0.001f) {
+                false
+            } else {
+                state.contentOffset < -1f
+            }
+        }
     }
     val band = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface)
     GlassTopAppBar(

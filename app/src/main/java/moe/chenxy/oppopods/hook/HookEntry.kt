@@ -9,6 +9,7 @@ import moe.chenxy.oppopods.config.A2dpPreferences
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.hook.leaudio.OppoLeAudioHook
 import moe.chenxy.oppopods.hook.milink.MiLinkServiceHook
+import moe.chenxy.oppopods.hook.settings.SettingsLhdcHook
 
 class HookEntry : XposedModule() {
     private val TAG = "OppoPods-HookEntry"
@@ -23,6 +24,7 @@ class HookEntry : XposedModule() {
                 loadHook(OppoLeAudioHook(), param.defaultClassLoader, param.packageName)
                 loadHook(HeadsetStateDispatcher, param.defaultClassLoader, param.packageName)
                 loadHook(BluetoothUpstreamHeadsetHook(), param.defaultClassLoader, param.packageName)
+                loadHook(ForceStatusBarHeadsetIconGuard, param.defaultClassLoader, param.packageName)
                 runCatching {
                     A2dpSampleRateHook(getRemotePreferences(A2dpPreferences.PREFS_NAME)).apply {
                         module = this@HookEntry
@@ -31,11 +33,14 @@ class HookEntry : XposedModule() {
                     }
                 }.onFailure { Log.w(TAG, "A2DP sample rate hook unavailable", it) }
             }
-            //"com.android.settings" -> loadHook(SettingsHeadsetHook, param.defaultClassLoader, param.packageName)
+            // 蓝牙设备详情页：让 OPPO 耳机显示被 MIUI 白名单藏掉的「高清音频 / LHDC」开关。
+            "com.android.settings" -> loadHook(SettingsLhdcHook, param.defaultClassLoader, param.packageName)
             "com.milink.service" -> loadHook(MiLinkServiceHook, param.defaultClassLoader, param.packageName)
             "com.xiaomi.bluetooth" -> {
                 loadHook(MiBluetoothToastHook, param.defaultClassLoader, param.packageName)
                 loadHook(BluetoothUpstreamHeadsetHook(), param.defaultClassLoader, param.packageName)
+                // 新版 HyperOS 的 HeadsetIconShowManager 在该进程内隐藏 wireless_headset 图标。
+                loadHook(ForceStatusBarHeadsetIconGuard, param.defaultClassLoader, param.packageName)
             }
         }
     }
