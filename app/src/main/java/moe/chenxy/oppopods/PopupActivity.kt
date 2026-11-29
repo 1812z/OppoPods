@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.popup.EarphonePopupBackdrop
 import moe.chenxy.oppopods.ui.popup.EarphonePopupWindow
+import moe.chenxy.oppopods.ui.popup.NotificationPopupVisibility
 import moe.chenxy.oppopods.ui.popup.PopupSpatialAudioMenu
 import moe.chenxy.oppopods.ui.popup.popupWallpaperGlass
 import moe.chenxy.oppopods.ui.popup.rememberConnectionPopupSettings
@@ -177,7 +179,7 @@ class PopupActivity : ComponentActivity() {
 @Composable
 private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
-    val showDialog = remember { mutableStateOf(false) }
+    val visibility = remember { NotificationPopupVisibility() }
 
     val prefs = remember { context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
     val settings = rememberConnectionPopupSettings(prefs)
@@ -224,12 +226,12 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
                         productId.value = p1.getStringExtra("product_id")
                             ?: productId.value.takeIf { name == deviceName.value }
                         deviceName.value = name
-                        if (!showDialog.value) showDialog.value = true
+                        visibility.requestOpen()
                     }
                     OppoPodsAction.ACTION_PODS_DISCONNECTED -> {
                         productId.value = null
                         spatialMode = ConfigManager.SPATIAL_AUDIO_OFF
-                        showDialog.value = false
+                        visibility.dismiss()
                     }
                     OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED -> {
                         gameMode.value = p1.getBooleanExtra("enabled", false)
@@ -270,19 +272,25 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
         }
     }
 
-    // Timeout fallback: show dialog even if no response within 500ms
-    // Periodic refresh: poll earbuds every 15s while popup is open
-    LaunchedEffect(Unit) {
-        delay(500)
-        if (!showDialog.value) showDialog.value = true
-
-        while (true) {
-            delay(15_000)
-            context.sendBroadcast(Intent(OppoPodsAction.ACTION_REFRESH_STATUS).apply {
-                setPackage("com.android.bluetooth")
-                addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-            })
+    LaunchedEffect(visibility.waiting) {
+        if (visibility.waiting) {
+            delay(500)
+            visibility.requestOpen()
         }
+    }
+    LaunchedEffect(visibility.isOpen) {
+        while (visibility.isOpen) {
+            delay(15_000)
+            if (visibility.isOpen) {
+                context.sendBroadcast(Intent(OppoPodsAction.ACTION_REFRESH_STATUS).apply {
+                    setPackage("com.android.bluetooth")
+                    addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                })
+            }
+        }
+    }
+    LaunchedEffect(visibility.closed) {
+        if (visibility.closed) onDone()
     }
 
     fun setAncMode(mode: NoiseControlMode) {
@@ -338,13 +346,14 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val showsSpatialAudioMenu =
         popupBottom == NotificationPopupBottom.SpatialAudio && capabilities.spatialAudioSupported
-    EarphonePopupBackdrop(window, settings, show = showDialog.value && !settings.loading) {
+    EarphonePopupBackdrop(window, settings, show = visibility.show && !settings.loading) {
         if (!settings.loading) {
+            if (visibility.show) SideEffect(visibility::onWindowShown)
             EarphonePopupWindow(
                 settings = settings,
-                show = showDialog.value,
-                onDismiss = { showDialog.value = false },
-                onDismissFinished = onDone,
+                show = visibility.show,
+                onDismiss = visibility::dismiss,
+                onDismissFinished = visibility::onDismissFinished,
                 maxWidth = if (isLandscape) 560.dp else 420.dp,
             ) { wallpaper ->
                 PopupSpatialAudioMenu(
@@ -400,7 +409,7 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
                                 onAncModeChange = ::setAncMode,
                                 onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
                                 onMore = onMore,
-                                onDone = { showDialog.value = false },
+                                onDone = visibility::dismiss,
                                 adaptiveModeEnabled = capabilities.adaptiveSupported,
                                 card = card,
                                 button = button,
@@ -414,7 +423,7 @@ private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit)
                                 onAncModeChange = ::setAncMode,
                                 onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
                                 onMore = onMore,
-                                onDone = { showDialog.value = false },
+                                onDone = visibility::dismiss,
                                 adaptiveModeEnabled = capabilities.adaptiveSupported,
                                 card = card,
                                 button = button,

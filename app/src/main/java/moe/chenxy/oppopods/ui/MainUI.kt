@@ -42,17 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavEntryBuilder
 import top.yukonga.miuix.kmp.nav.core.NavKey
-import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
-import top.yukonga.miuix.kmp.nav.transition.navDirectionalTransition
-import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import moe.chenxy.oppopods.OppoPodsApp
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.bluetooth.EarphoneAddresses
@@ -100,6 +95,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import moe.chenxy.oppopods.ui.components.AppearanceDetailScaffold
+import moe.chenxy.oppopods.ui.components.NavigationBackground
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -936,10 +932,10 @@ fun MainUI(
                 equalizerVisible = displayCapabilities.eqPresets.isNotEmpty() ||
                     displayCapabilities.customEqSupported,
                 dualDeviceSupported = displayCapabilities.dualDeviceSupported,
-                onOpenEqualizer = { backStack.add(Screen.Equalizer) },
+                onOpenEqualizer = { backStack.openScreen(Screen.Main, Screen.Equalizer) },
                 onOpenMoreFeatures = {
                     if (connectedDeviceAddress.isNotBlank()) {
-                        backStack.add(Screen.MoreEarphoneFeatures(connectedDeviceAddress))
+                        backStack.openScreen(Screen.Main, Screen.MoreEarphoneFeatures(connectedDeviceAddress))
                     }
                 },
                 displayDualDeviceConnection = displayDualDeviceConnection,
@@ -972,16 +968,16 @@ fun MainUI(
                     appLanguage.value = it
                     onAppLanguageChange(it)
                 },
-                onOpenRfcommDebug = { backStack.add(Screen.RfcommDebug) },
-                onOpenConnectionPopup = { backStack.add(Screen.ConnectionPopupSettings()) },
-                onOpenFocusNotification = { backStack.add(Screen.FocusNotificationSettings) },
-                onOpenSuperIsland = { backStack.add(Screen.SuperIslandSettings) },
-                onOpenDeviceInterconnection = { backStack.add(Screen.DeviceInterconnectionSettings) },
-                onOpenBehavior = { backStack.add(Screen.BehaviorSettings) },
-                onOpenMiscellaneous = { backStack.add(Screen.MiscellaneousSettings) },
-                onOpenTheme = { backStack.add(Screen.Theme) },
-                onOpenLeAudio = { backStack.add(Screen.LeAudio) },
-                onOpenAbout = { backStack.add(Screen.About) },
+                onOpenRfcommDebug = { backStack.openScreen(Screen.Main, Screen.RfcommDebug) },
+                onOpenConnectionPopup = { backStack.openScreen(Screen.Main, Screen.ConnectionPopupSettings()) },
+                onOpenFocusNotification = { backStack.openScreen(Screen.Main, Screen.FocusNotificationSettings) },
+                onOpenSuperIsland = { backStack.openScreen(Screen.Main, Screen.SuperIslandSettings) },
+                onOpenDeviceInterconnection = { backStack.openScreen(Screen.Main, Screen.DeviceInterconnectionSettings) },
+                onOpenBehavior = { backStack.openScreen(Screen.Main, Screen.BehaviorSettings) },
+                onOpenMiscellaneous = { backStack.openScreen(Screen.Main, Screen.MiscellaneousSettings) },
+                onOpenTheme = { backStack.openScreen(Screen.Main, Screen.Theme) },
+                onOpenLeAudio = { backStack.openScreen(Screen.Main, Screen.LeAudio) },
+                onOpenAbout = { backStack.openScreen(Screen.Main, Screen.About) },
                 showRestartScopeDialog = showRestartScopeDialog,
                 restartingScopes = restartingScopes,
                 onShowRestartScopeDialog = { showRestartScopeDialog = true },
@@ -995,7 +991,7 @@ fun MainUI(
         entry<Screen.About> {
             AppearanceDetailScaffold(
                 title = stringResource(R.string.about),
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.About) },
                 scrollBehavior = MiuixScrollBehavior(),
             ) { padding ->
                 AboutPage(
@@ -1010,7 +1006,7 @@ fun MainUI(
         entry<Screen.ConnectionPopupSettings> { screen ->
             ConnectionPopupSettingsPage(
                 settings = popupSettings,
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(screen) },
                 startAtAppearance = screen.startAtAppearance,
             )
         }
@@ -1045,8 +1041,8 @@ fun MainUI(
                     it.save(prefs)
                 },
                 useSpatialSoundLabel = displayCapabilities.spatialSoundSwitchSupported,
-                onOpenPopupAppearance = { backStack.add(Screen.ConnectionPopupSettings(startAtAppearance = true)) },
-                onBack = { backStack.removeLast() },
+                onOpenPopupAppearance = { backStack.openScreen(Screen.FocusNotificationSettings, Screen.ConnectionPopupSettings(startAtAppearance = true)) },
+                onBack = { backStack.closeScreen(Screen.FocusNotificationSettings) },
             )
         }
         entry<Screen.SuperIslandSettings> {
@@ -1064,7 +1060,7 @@ fun MainUI(
                     ConfigManager.updateIslandShowTimings(prefs, xposedService, it)
                     broadcastConfigChanged(context, "com.android.bluetooth")
                 },
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.SuperIslandSettings) },
             )
         }
         entry<Screen.DeviceInterconnectionSettings> {
@@ -1084,7 +1080,7 @@ fun MainUI(
                     broadcastConfigChanged(context, "com.milink.service")
                     broadcastConfigChanged(context, "com.xiaomi.bluetooth")
                 },
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.DeviceInterconnectionSettings) },
             )
         }
         entry<Screen.BehaviorSettings> {
@@ -1108,7 +1104,7 @@ fun MainUI(
                     broadcastConfigChanged(context, "com.android.bluetooth")
                     broadcastConfigChanged(context, "com.xiaomi.bluetooth")
                 },
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.BehaviorSettings) },
             )
         }
         entry<Screen.MiscellaneousSettings> {
@@ -1126,7 +1122,7 @@ fun MainUI(
                     broadcastConfigChanged(context, "com.milink.service")
                     broadcastConfigChanged(context, "com.xiaomi.bluetooth")
                 },
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.MiscellaneousSettings) },
             )
         }
         entry<Screen.Theme> {
@@ -1135,21 +1131,21 @@ fun MainUI(
                 onThemeModeChange = onThemeModeChange,
                 monetEnabled = accentMode.value == 1,
                 onMonetChange = { onAccentModeChange(if (it) 1 else 0) },
-                onBack = { backStack.removeLast() },
-                onOpenBlur = { backStack.add(Screen.BlurEffects) },
-                onOpenWallpaper = { backStack.add(Screen.Wallpaper) },
+                onBack = { backStack.closeScreen(Screen.Theme) },
+                onOpenBlur = { backStack.openScreen(Screen.Theme, Screen.BlurEffects) },
+                onOpenWallpaper = { backStack.openScreen(Screen.Theme, Screen.Wallpaper) },
             )
         }
         entry<Screen.BlurEffects> {
-            BlurEffectSettingsPage(onBack = { backStack.removeLast() })
+            BlurEffectSettingsPage(onBack = { backStack.closeScreen(Screen.BlurEffects) })
         }
         entry<Screen.Wallpaper> {
-            WallpaperSettingsPage(onBack = { backStack.removeLast() })
+            WallpaperSettingsPage(onBack = { backStack.closeScreen(Screen.Wallpaper) })
         }
         entry<Screen.LeAudio> {
             AppearanceDetailScaffold(
                 title = stringResource(R.string.le_audio_title),
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.LeAudio) },
                 scrollBehavior = MiuixScrollBehavior(),
             ) { padding ->
                 LeAudioSettingsPage(
@@ -1169,7 +1165,7 @@ fun MainUI(
             }
         }
         entry<Screen.MoreEarphoneFeatures> { route ->
-            EarphoneSubpageScaffold(R.string.earphone_more_features, onBack = { backStack.removeLast() }) { padding ->
+            EarphoneSubpageScaffold(R.string.earphone_more_features, onBack = { backStack.closeScreen(route) }) { padding ->
                 val address = route.address.ifBlank { connectedDeviceAddress }
                 if (!hookConnected.value || address.isBlank() || !connectedDeviceAddress.equals(address, ignoreCase = true)) {
                     CalibrationUnavailable(padding)
@@ -1185,17 +1181,17 @@ fun MainUI(
                         color = artworkColor,
                         artworkPicker = artworkPicker,
                         earphone = earphonePrefs.value.firstOrNull { it.address.equals(address, ignoreCase = true) },
-                        onOpenFitTest = { backStack.add(Screen.FitTest(address)) },
-                        onOpenHearing = { backStack.add(Screen.Hearing(address)) },
+                        onOpenFitTest = { backStack.openScreen(route, Screen.FitTest(address)) },
+                        onOpenHearing = { backStack.openScreen(route, Screen.Hearing(address)) },
                         onOpenAudio = A2dpPreferences.addressKey(address)?.let { key ->
-                            { backStack.add(Screen.A2dpParameters(key, displayTitle)) }
+                            { backStack.openScreen(route, Screen.A2dpParameters(key, displayTitle)) }
                         },
                     )
                 }
             }
         }
         entry<Screen.A2dpParameters> { route ->
-            EarphoneSubpageScaffold(R.string.earphone_audio_parameters, onBack = { backStack.removeLast() }) { padding ->
+            EarphoneSubpageScaffold(R.string.earphone_audio_parameters, onBack = { backStack.closeScreen(route) }) { padding ->
                 A2dpParametersPage(padding, route.address, route.name, xposedService)
             }
         }
@@ -1207,7 +1203,7 @@ fun MainUI(
             DisposableEffect(route.address) {
                 onDispose { sendCalibrationCommand(context, route.address, CalibrationCommand.CANCEL) }
             }
-            EarphoneSubpageScaffold(R.string.fit_detection_title, onBack = { backStack.removeLast() }) { padding ->
+            EarphoneSubpageScaffold(R.string.fit_detection_title, onBack = { backStack.closeScreen(route) }) { padding ->
                 if (state == null) {
                     CalibrationUnavailable(padding)
                 } else {
@@ -1226,7 +1222,7 @@ fun MainUI(
                 hookConnected.value && connectedDeviceAddress == route.address &&
                     calibrationSnapshot.first == route.address
             }
-            EarphoneSubpageScaffold(R.string.hearing_title, onBack = { backStack.removeLast() }) { padding ->
+            EarphoneSubpageScaffold(R.string.hearing_title, onBack = { backStack.closeScreen(route) }) { padding ->
                 if (state == null) {
                     CalibrationUnavailable(padding)
                 } else {
@@ -1242,7 +1238,7 @@ fun MainUI(
         entry<Screen.Equalizer> {
             AppearanceDetailScaffold(
                 title = stringResource(R.string.eq_preset_title),
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.Equalizer) },
                 scrollBehavior = MiuixScrollBehavior(),
             ) { padding ->
                 if (!detailConnected) {
@@ -1274,7 +1270,7 @@ fun MainUI(
 
             AppearanceDetailScaffold(
                 title = "RFCOMM 调试",
-                onBack = { backStack.removeLast() },
+                onBack = { backStack.closeScreen(Screen.RfcommDebug) },
                 scrollBehavior = MiuixScrollBehavior(),
                 actions = {
                     GlassIconButton(onClick = { clearRfcommLogsRequest++ }) {
@@ -1288,47 +1284,25 @@ fun MainUI(
     }
 
     val appearance = LocalAppearance.current
-    val transition = remember(appearance) {
-        navDirectionalTransition(
-            push = NavTransitions.MiuixDefault,
-            pop = NavTransitions.MiuixDefault,
-            predictivePop = navGraphicsTransition { scope ->
-                val depth = scope.relativeDepth
-                val width = scope.layoutSize.width.toFloat()
-                val direction = if (scope.layoutDirection == LayoutDirection.Rtl) -1f else 1f
-                if (depth <= 0f) {
-                    val progress = (-depth).coerceIn(0f, 1f)
-                    val fraction = appearance.backDistance.coerceAtLeast(1) / 100f
-                    val release = scope.gesture?.progress ?: 0f
-                    // Keep the release position continuous while the page settles offscreen.
-                    val distance = if (scope.settle?.phase == NavSettlePhase.Commit) {
-                        val finish = ((progress - release) / (1f - release).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
-                        progress * fraction + finish * (1f - fraction)
-                    } else {
-                        progress * fraction
-                    }
-                    translationX = (direction * width * distance).roundToInt().toFloat()
+    val transition = remember(appearance) { appNavigationTransition { appearance.backDistance } }
+
+    NavigationBackground {
+        NavDisplay(
+            backStack = backStack,
+            modifier = Modifier.fillMaxSize(),
+            transition = transition,
+            effects = NavDisplayEffects(blockInputDuringTransition = true),
+            onBack = {
+                val current = backStack.lastOrNull() as? Screen
+                if (current != null && current != Screen.Main) {
+                    backStack.closeScreen(current)
                 } else {
-                    val covered = depth.coerceIn(0f, 1f)
-                    translationX = -direction * width * covered * 0.025f
-                    scaleX = 1f - covered * 0.035f
-                    scaleY = scaleX
+                    (context as? Activity)?.finish()
                 }
             },
+            content = navContent,
         )
     }
-    NavDisplay(
-        backStack = backStack,
-        transition = transition,
-        onBack = {
-            if (backStack.size > 1) {
-                backStack.removeLast()
-            } else {
-                (context as? Activity)?.finish()
-            }
-        },
-        content = navContent,
-    )
 }
 
 private data class BluetoothSummary(

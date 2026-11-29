@@ -689,4 +689,5 @@ private val restartScopeOptions = listOf(
     RestartScope("com.android.bluetooth", "Bluetooth"),
     RestartScope("com.milink.service", "MiLink Service"),
     RestartScope("com.xiaomi.bluetooth", "Mi Bluetooth"),
+    RestartScope("com.android.settings", "Settings"),
 )

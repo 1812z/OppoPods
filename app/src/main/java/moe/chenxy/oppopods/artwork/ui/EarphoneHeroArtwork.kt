@@ -6,7 +6,6 @@ import android.graphics.drawable.Drawable
 import android.util.Log
 import android.widget.ImageView
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -106,7 +105,7 @@ internal fun EarphoneHeroArtwork(
         val fallbackNeeded = modelFile == null || asset == HeroAsset.Unavailable || assetFailed
         val artworkAlpha by animateFloatAsState(
             targetValue = if (assetReady && !fallbackNeeded) 1f else 0f,
-            animationSpec = if (showStaticWhileLoading) snap() else tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = 180),
             label = "Earphone artwork reveal",
         )
         val staticAlpha = when {
@@ -217,10 +216,12 @@ private fun FilamentHero(
     Box(modifier = modifier) {
         AndroidView(
             factory = { controller.view },
-            // TextureView must be drawn to create its surface.
-            modifier = Modifier.matchParentSize().alpha(artworkAlpha.coerceAtLeast(0.01f)),
+            modifier = Modifier.matchParentSize(),
             onRelease = { controller.release() },
-            update = {},
+            update = { view ->
+                // Keep the TextureView drawable while its surface warms up.
+                view.alpha = artworkAlpha.coerceAtLeast(0.01f)
+            },
         )
         if (ready) {
             Box(

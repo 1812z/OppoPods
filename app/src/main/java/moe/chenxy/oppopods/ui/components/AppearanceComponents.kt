@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.ui.AppWallpaperImage
@@ -71,6 +72,7 @@ import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -80,9 +82,19 @@ private val LocalWallpaperBackdrop = staticCompositionLocalOf<LayerBackdrop?> { 
 internal val AppearanceItemMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
 
 @Composable
+internal fun NavigationBackground(content: @Composable () -> Unit) {
+    val wallpaper = LocalAppWallpaper.current
+    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
+        if (wallpaper?.image != null) AppWallpaperImage(wallpaper, Modifier.matchParentSize())
+        content()
+    }
+}
+
+@Composable
 internal fun WallpaperSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val wallpaper = LocalAppWallpaper.current
     val surface = MiuixTheme.colorScheme.surface
+    val transition = LocalNavTransitionScope.current
     val backdrop = if (wallpaper?.image != null && LocalAppearance.current.glassEnabled && isRuntimeShaderSupported()) {
         rememberLayerBackdrop {
             drawRect(surface)
@@ -95,7 +107,20 @@ internal fun WallpaperSurface(modifier: Modifier = Modifier, content: @Composabl
         if (wallpaper?.image != null) {
             AppWallpaperImage(wallpaper, Modifier.matchParentSize().capture(backdrop))
         }
-        CompositionLocalProvider(LocalWallpaperBackdrop provides backdrop, content = content)
+        CompositionLocalProvider(LocalWallpaperBackdrop provides backdrop) {
+            // Keep the wallpaper and its capture outside the layer that recedes during back.
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    val depth = if (transition.gesture != null) transition.relativeDepth.coerceIn(0f, 1f) else 0f
+                    val direction = if (transition.layoutDirection == LayoutDirection.Rtl) 1f else -1f
+                    translationX = direction * size.width * depth * 0.025f
+                    scaleX = 1f - depth * 0.035f
+                    scaleY = scaleX
+                },
+            ) {
+                content()
+            }
+        }
     }
 }
 

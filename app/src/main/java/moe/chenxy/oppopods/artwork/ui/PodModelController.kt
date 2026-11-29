@@ -46,6 +46,7 @@ internal class PodModelController(
     private var running = false
     private var ready = false
     private var submittedModelFrame = false
+    private var observedModelFrame = false
     private var failed = false
     private var lastFrameNanos = 0L
     private var lastDrawableFrame = 0L
@@ -224,11 +225,15 @@ internal class PodModelController(
         view.surfaceTextureListener = object : TextureView.SurfaceTextureListener by listener {
             override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                 listener.onSurfaceTextureUpdated(surface)
-                if (!ready && submittedModelFrame && !released && !failed) {
-                    ready = true
-                    lastDrawableFrame = SystemClock.uptimeMillis()
-                    onReady()
+                if (ready || !submittedModelFrame || released || failed) return
+                // A queued startup buffer can still arrive after the first model frame is submitted.
+                if (!observedModelFrame) {
+                    observedModelFrame = true
+                    return
                 }
+                ready = true
+                lastDrawableFrame = SystemClock.uptimeMillis()
+                onReady()
             }
         }
     }
