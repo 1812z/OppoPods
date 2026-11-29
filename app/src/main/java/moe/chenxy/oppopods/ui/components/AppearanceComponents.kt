@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
@@ -137,15 +139,15 @@ internal fun appearanceBackdrop(): Backdrop? {
 internal fun appearanceMaterial(
     base: GlassMaterial,
     settings: GlassSettings,
-): GlassMaterial {
-    val strength = settings.tintStrength
-    return base.copy(
-        blurRadius = settings.radius,
+): GlassMaterial = appearanceMaterial(base, settings.radius, settings.tintStrength)
+
+internal fun appearanceMaterial(base: GlassMaterial, radius: Dp, strength: Float): GlassMaterial =
+    base.copy(
+        blurRadius = radius,
         first = base.first.copy(color = base.first.color.copy(alpha = base.first.color.alpha * strength)),
         second = base.second?.let { it.copy(color = it.color.copy(alpha = it.color.alpha * strength)) },
         third = base.third?.let { it.copy(color = it.color.copy(alpha = it.color.alpha * strength)) },
     )
-}
 
 @Composable
 internal fun AppearanceCard(
@@ -256,6 +258,7 @@ internal fun AppearancePage(
     onBack: () -> Unit,
     topBarContent: @Composable () -> Unit = {},
     overlay: @Composable () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     AppearanceDetailScaffold(
@@ -267,6 +270,7 @@ internal fun AppearancePage(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().overScrollVertical(),
+            state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -361,6 +365,7 @@ internal fun AppearanceDropdown(
     summary: String? = null,
     startAction: (@Composable () -> Unit)? = null,
     insideMargin: PaddingValues = AppearanceItemMargin,
+    enabled: Boolean = true,
 ) {
     val backdrop = appearanceBackdrop()
     GlassDropdownPreference(
@@ -371,6 +376,7 @@ internal fun AppearanceDropdown(
         backdrop = backdrop,
         visuals = appearancePopupVisuals(backdrop),
         renderInRootScaffold = false,
+        enabled = enabled,
         startAction = startAction,
         insideMargin = insideMargin,
         onSelectedIndexChange = onSelectedIndexChange,

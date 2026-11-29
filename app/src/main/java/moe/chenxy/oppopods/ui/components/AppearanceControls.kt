@@ -28,6 +28,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // A modal sets its own glass state. Page controls follow the card glass setting.
 internal val LocalModalGlassEnabled = staticCompositionLocalOf<Boolean?> { null }
+internal val LocalModalGlassTintStrength = staticCompositionLocalOf<Float?> { null }
 
 @Composable
 private fun glassControlsEnabled(): Boolean {
@@ -37,7 +38,7 @@ private fun glassControlsEnabled(): Boolean {
 
 @Composable
 private fun modalControlTintStrength(): Float =
-    1f - (1f - LocalAppearance.current.interfaceGlass.tintStrength) * 0.9f
+    1f - (1f - (LocalModalGlassTintStrength.current ?: LocalAppearance.current.interfaceGlass.tintStrength)) * 0.9f
 
 @Composable
 internal fun modalCardFill(): Color {

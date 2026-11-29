@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -16,9 +18,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,13 +50,15 @@ import moe.chenxy.oppopods.ui.MAX_WALLPAPER_BLUR_RADIUS
 import moe.chenxy.oppopods.ui.components.AppearanceAction
 import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceCard
-import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import moe.chenxy.oppopods.ui.components.AppearancePage
 import moe.chenxy.oppopods.ui.components.AppearanceWindowDialog
+import moe.chenxy.oppopods.ui.components.WindowDialogGlass
 import moe.chenxy.oppopods.ui.decodeBackgroundBitmap
 import moe.chenxy.oppopods.ui.popup.ConnectionPopupSettings
+import moe.chenxy.oppopods.ui.popup.MAX_POPUP_BLUR_RADIUS
 import moe.chenxy.oppopods.ui.popup.PopupBackgroundImage
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -63,11 +67,18 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun ConnectionPopupSettingsPage(settings: ConnectionPopupSettings, onBack: () -> Unit) {
+internal fun ConnectionPopupSettingsPage(
+    settings: ConnectionPopupSettings,
+    onBack: () -> Unit,
+    startAtAppearance: Boolean = false,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var canShowOverApps by remember(context) { mutableStateOf(Settings.canDrawOverlays(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        canShowOverApps = Settings.canDrawOverlays(context)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         canShowOverApps = Settings.canDrawOverlays(context)
     }
     var showBackground by remember { mutableStateOf(false) }
@@ -102,8 +113,13 @@ internal fun ConnectionPopupSettingsPage(settings: ConnectionPopupSettings, onBa
         }
     }
 
-    AppearancePage(title = stringResource(R.string.connection_popup_settings), onBack = onBack) {
+    AppearancePage(
+        title = stringResource(R.string.connection_popup_settings),
+        onBack = onBack,
+        listState = rememberLazyListState(initialFirstVisibleItemIndex = if (startAtAppearance) 1 else 0),
+    ) {
         item {
+            SmallTitle(text = stringResource(R.string.settings_behavior))
             AppearanceCard {
                 SwitchPreference(
                     title = stringResource(R.string.connection_popup_toggle),
@@ -111,6 +127,37 @@ internal fun ConnectionPopupSettingsPage(settings: ConnectionPopupSettings, onBa
                     checked = settings.enabled,
                     onCheckedChange = settings::updateEnabled,
                 )
+                SwitchPreference(
+                    title = stringResource(R.string.connection_popup_skip_landscape),
+                    checked = settings.skipLandscape,
+                    enabled = settings.enabled,
+                    onCheckedChange = settings::updateSkipLandscape,
+                )
+                if (settings.enabled && !canShowOverApps) {
+                    AppearanceAction(
+                        title = stringResource(R.string.connection_popup_overlay_permission),
+                        summary = stringResource(R.string.connection_popup_overlay_permission_summary),
+                        onClick = {
+                            val intents = arrayOf(
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                            )
+                            val opened = intents.any { intent ->
+                                runCatching { permissionLauncher.launch(intent) }
+                                    .onFailure { Log.w("OppoPods-Popup", "Could not open overlay settings", it) }
+                                    .isSuccess
+                            }
+                            if (!opened) {
+                                Toast.makeText(context, R.string.connection_popup_overlay_settings_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        item {
+            SmallTitle(text = stringResource(R.string.connection_popup_appearance))
+            AppearanceCard {
                 AppearanceAction(
                     title = stringResource(R.string.connection_popup_background),
                     enabled = !settings.loading,
@@ -129,32 +176,44 @@ internal fun ConnectionPopupSettingsPage(settings: ConnectionPopupSettings, onBa
                         },
                     )
                 }
-            }
-        }
-        if (settings.enabled && !canShowOverApps) {
-            item {
-                AppearanceCard {
-                    AppearanceAction(
-                        title = stringResource(R.string.connection_popup_overlay_permission),
-                        summary = stringResource(R.string.connection_popup_overlay_permission_summary),
-                        onClick = {
-                            try {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
-                                )
-                            } catch (_: ActivityNotFoundException) {
-                                context.startActivity(Intent(Settings.ACTION_SETTINGS))
-                            }
-                        },
+                SwitchPreference(
+                    title = stringResource(R.string.connection_popup_blur_behind),
+                    checked = settings.blurBehind,
+                    onCheckedChange = settings::updateBlurBehind,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.connection_popup_glass),
+                    checked = settings.glassEnabled,
+                    onCheckedChange = settings::updateGlassEnabled,
+                )
+                if (settings.glassEnabled) {
+                    AppearanceSlider(
+                        title = stringResource(R.string.connection_popup_glass_transparency),
+                        value = settings.glassTransparency,
+                        max = 100,
+                        onChange = { settings.glassTransparency = it },
+                        onFinished = settings::saveGlassParameters,
+                    )
+                    AppearanceSlider(
+                        title = stringResource(R.string.connection_popup_glass_radius),
+                        value = settings.glassRadius,
+                        max = MAX_POPUP_BLUR_RADIUS,
+                        unit = " dp",
+                        onChange = { settings.glassRadius = it },
+                        onFinished = settings::saveGlassParameters,
                     )
                 }
             }
         }
     }
 
+    val glass = if (settings.glassEnabled) {
+        WindowDialogGlass(settings.glassTransparency, settings.glassRadius.dp)
+    } else null
     AppearanceWindowDialog(
         show = showBackground,
         title = stringResource(R.string.connection_popup_background),
+        glass = glass,
         onDismissRequest = {
             if (!busy) showBackground = false
         },
@@ -233,22 +292,16 @@ internal fun ConnectionPopupSettingsPage(settings: ConnectionPopupSettings, onBa
         }
     }
 
-    AppearanceDialog(
+    AppearanceWindowDialog(
         show = showParameters,
         title = stringResource(R.string.connection_popup_image_parameters),
+        glass = glass,
         onDismissRequest = { showParameters = false },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            settings.background?.let { background ->
-                PopupBackgroundImage(
-                    bitmap = background,
-                    parameters = draftParameters,
-                    modifier = Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(16.dp)),
-                )
-            }
             AppearanceSlider(
                 title = stringResource(R.string.connection_popup_image_blur),
                 value = draftParameters.blur,

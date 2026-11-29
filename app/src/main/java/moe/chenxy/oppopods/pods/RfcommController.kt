@@ -108,10 +108,6 @@ object RfcommController {
     private var routeScanStarted = false
     private var appUiActive = false
     private var appUiActiveUntilMs = 0L
-
-    /** Mirrors the module app's own foreground state, keeps the connection popup quiet. */
-    @Volatile
-    private var moduleAppVisible = false
     @Volatile
     private var connectionPopupUpdatesUntilMs = 0L
 
@@ -266,10 +262,6 @@ object RfcommController {
                 appUiActive = false
                 appUiActiveUntilMs = 0L
                 Log.i(TAG, "UI Closed")
-            }
-            OppoPodsAction.ACTION_APP_UI_VISIBILITY -> {
-                moduleAppVisible = intent.getBooleanExtra(OppoPodsAction.EXTRA_APP_UI_VISIBLE, false)
-                Log.d(TAG, "Module app visible: $moduleAppVisible")
             }
             OppoPodsAction.ACTION_CALIBRATION_COMMAND -> handleCalibrationCommand(intent)
             OppoPodsAction.ACTION_ANC_SELECT -> {
@@ -585,7 +577,6 @@ object RfcommController {
                 this.addAction(OppoPodsAction.ACTION_CALIBRATION_COMMAND)
                 this.addAction(OppoPodsAction.ACTION_PODS_UI_INIT)
                 this.addAction(OppoPodsAction.ACTION_PODS_UI_CLOSED)
-                this.addAction(OppoPodsAction.ACTION_APP_UI_VISIBILITY)
                 this.addAction(OppoPodsAction.ACTION_REFRESH_STATUS)
                 this.addAction(OppoPodsAction.ACTION_GAME_MODE_SET)
                 this.addAction(OppoPodsAction.ACTION_AUTO_GAME_MODE_CHANGED)
@@ -619,12 +610,7 @@ object RfcommController {
 
     private fun showConnectionPopup(battery: BatteryParams) {
         val context = mContext ?: return
-        if (!ConnectionPopupPreferences.isEnabled(mPrefs)) return
-        // The user is already looking at the module UI, so the popup would only be noise.
-        if (moduleAppVisible || ConnectionPopupPreferences.isAppUiVisible(mPrefs)) {
-            Log.d(TAG, "Skip connection popup: module app is in foreground")
-            return
-        }
+        if (!ConnectionPopupPreferences.shouldShow(mPrefs, context.resources.configuration)) return
         val eventTime = SystemClock.elapsedRealtime()
         connectionPopupUpdatesUntilMs = eventTime + 12_000L
         val request = Intent(OppoPodsAction.ACTION_PODS_CONNECTION_POPUP).apply {

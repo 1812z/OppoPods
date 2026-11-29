@@ -24,7 +24,6 @@ class OppoPodsApp : Application(), XposedServiceHelper.OnServiceListener {
         val prefs = getSharedPreferences(ConfigManager.PREFS_NAME, MODE_PRIVATE)
         PodImagePrefs.syncToService(prefs, service)
         ConnectionPopupPreferences.sync(prefs, service)
-        AppVisibility.republish()
         A2dpPreferences.sync(getSharedPreferences(A2dpPreferences.PREFS_NAME, MODE_PRIVATE), service)
         notifyListeners(service)
     }

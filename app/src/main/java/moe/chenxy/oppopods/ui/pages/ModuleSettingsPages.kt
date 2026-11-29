@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.artwork.ui.AutoArtworkDownloadPreference
 import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.config.NotificationPopupBottom
+import moe.chenxy.oppopods.ui.components.AppearanceAction
 import moe.chenxy.oppopods.ui.components.AppearanceCard
 import moe.chenxy.oppopods.ui.components.AppearanceDropdown
 import moe.chenxy.oppopods.ui.components.AppearanceMultiDropdown
@@ -28,6 +30,7 @@ import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
@@ -40,6 +43,10 @@ internal fun FocusNotificationSettingsPage(
     onNotificationClickActionChange: (Int) -> Unit,
     moreClickAction: MutableState<Int>,
     onMoreClickActionChange: (Int) -> Unit,
+    popupBottom: NotificationPopupBottom,
+    onPopupBottomChange: (NotificationPopupBottom) -> Unit,
+    useSpatialSoundLabel: Boolean,
+    onOpenPopupAppearance: () -> Unit,
     onBack: () -> Unit,
 ) {
     val notificationClickActionValues = listOf(
@@ -67,8 +74,16 @@ internal fun FocusNotificationSettingsPage(
     val shrinkSpec: FiniteAnimationSpec<IntSize> =
         folmeSpring(damping = 1.0f, response = 0.3f)
 
+    val opensModulePopup = notificationClickAction.value == ConfigManager.NOTIFICATION_CLICK_MODULE_POPUP
+    val popupBottomOptions = listOf(
+        stringResource(R.string.notification_popup_bottom_none),
+        stringResource(R.string.game_mode),
+        stringResource(if (useSpatialSoundLabel) R.string.spatial_sound else R.string.spatial_audio),
+    )
+
     AppearancePage(title = stringResource(R.string.focus_notification), onBack = onBack) {
         item {
+            SmallTitle(text = stringResource(R.string.focus_notification))
             AppearanceCard {
                 SwitchPreference(
                     title = stringResource(R.string.focus_notification),
@@ -101,7 +116,7 @@ internal fun FocusNotificationSettingsPage(
                             onSelectedIndexChange = { onNotificationClickActionChange(notificationClickActionValues[it]) }
                         )
                         AnimatedVisibility(
-                            visible = notificationClickAction.value == ConfigManager.NOTIFICATION_CLICK_MODULE_POPUP,
+                            visible = opensModulePopup,
                             enter = expandVertically(
                                 animationSpec = expandSpec,
                                 expandFrom = Alignment.Top,
@@ -121,6 +136,23 @@ internal fun FocusNotificationSettingsPage(
                         }
                     }
                 }
+            }
+        }
+        item {
+            SmallTitle(text = stringResource(R.string.connection_popup_settings))
+            AppearanceCard {
+                AppearanceDropdown(
+                    title = stringResource(R.string.notification_popup_bottom_area),
+                    items = popupBottomOptions,
+                    selectedIndex = popupBottom.ordinal,
+                    enabled = opensModulePopup,
+                    onSelectedIndexChange = { onPopupBottomChange(NotificationPopupBottom.entries[it]) },
+                )
+                AppearanceAction(
+                    title = stringResource(R.string.notification_popup_open_appearance),
+                    enabled = opensModulePopup,
+                    onClick = onOpenPopupAppearance,
+                )
             }
         }
     }

@@ -350,7 +350,7 @@
     <string name="connection_popup_settings">Popup</string>
     <string name="connection_popup_toggle">Connection popup</string>
     <string name="connection_popup_toggle_summary">Automatically show earbud information when connected</string>
-    <string name="connection_popup_background">Popup background</string>
+    <string name="connection_popup_background">Popup wallpaper</string>
     <string name="connection_popup_add_image">Add background image</string>
     <string name="connection_popup_image_parameters">Image settings</string>
     <string name="connection_popup_image_blur">Image blur</string>
@@ -366,4 +366,14 @@
     <string name="hi_res_audio">Hi-Res audio mode</string>
     <string name="hi_res_audio_summary">Supports hi-res audio transmission up to 192 kHz</string>
     <string name="hi_res_audio_mutex_summary">Hi-Res audio and spatial audio cannot be enabled at the same time</string>
+    <string name="connection_popup_appearance">Appearance</string>
+    <string name="connection_popup_skip_landscape">Skip popup in landscape</string>
+    <string name="connection_popup_blur_behind">Blur background behind popup</string>
+    <string name="connection_popup_glass">Popup blur</string>
+    <string name="connection_popup_glass_transparency">Transparency</string>
+    <string name="connection_popup_glass_radius">Blur radius</string>
+    <string name="connection_popup_overlay_settings_failed">Could not open the system permission settings.</string>
+    <string name="notification_popup_bottom_area">Popup bottom area</string>
+    <string name="notification_popup_bottom_none">None</string>
+    <string name="notification_popup_open_appearance">Set popup appearance</string>
 </resources>

@@ -1,6 +1,7 @@
 package moe.chenxy.oppopods
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,13 +10,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.ui.App
 import moe.chenxy.oppopods.ui.AppLocale
 
 class MainActivity : ComponentActivity() {
+    private var openEarphones by mutableStateOf(false)
+
     override fun attachBaseContext(newBase: Context) {
         AppLocale.rememberDeviceLocale(newBase)
         AppLocale.apply(newBase, newBase.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE).getInt("app_language", AppLocale.SYSTEM))
@@ -24,6 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openEarphones = intent.action == ACTION_OPEN_EARPHONES
 
         setContent {
             val prefs = remember { getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
@@ -49,6 +55,8 @@ class MainActivity : ComponentActivity() {
             }
 
             App(
+                openEarphones = openEarphones,
+                onEarphonesOpened = { openEarphones = false },
                 themeMode = themeMode,
                 onThemeModeChange = {
                     themeMode.value = it
@@ -66,5 +74,14 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_OPEN_EARPHONES) openEarphones = true
+    }
+
+    internal companion object {
+        const val ACTION_OPEN_EARPHONES = "moe.chenxy.oppopods.action.OPEN_EARPHONES"
     }
 }

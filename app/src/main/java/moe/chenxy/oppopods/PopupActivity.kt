@@ -8,9 +8,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,12 +21,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -34,10 +39,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import moe.chenxy.oppopods.pods.NoiseControlMode
 import moe.chenxy.oppopods.pods.detectDeviceCapabilities
 import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.config.NotificationPopupBottom
 import moe.chenxy.oppopods.ui.AppLocale
 import moe.chenxy.oppopods.ui.AppTheme
 import moe.chenxy.oppopods.ui.AppearanceSettings
@@ -51,8 +58,12 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import moe.chenxy.oppopods.ui.components.AppearanceButton
-import moe.chenxy.oppopods.ui.components.AppearanceDialog
-import moe.chenxy.oppopods.ui.components.AppearanceModalHost
+import moe.chenxy.oppopods.ui.popup.EarphonePopupBackdrop
+import moe.chenxy.oppopods.ui.popup.EarphonePopupWindow
+import moe.chenxy.oppopods.ui.popup.PopupSpatialAudioMenu
+import moe.chenxy.oppopods.ui.popup.popupWallpaperGlass
+import moe.chenxy.oppopods.ui.popup.rememberConnectionPopupSettings
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonDefaults
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -77,6 +88,8 @@ class PopupActivity : ComponentActivity() {
             return
         }
 
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.isNavigationBarContrastEnforced = false
         setContent {
             val colorSchemeMode = when (prefs.getInt("theme_mode", 0)) {
                 1 -> ColorSchemeMode.Light
@@ -91,6 +104,7 @@ class PopupActivity : ComponentActivity() {
                     seedColor = Color(appearance.seedColor),
                 ) {
                     PopupContent(
+                        window = window,
                         onMore = {
                             val latestConfig = ConfigManager.refreshFromPrefs(prefs)
                             openMoreTarget(latestConfig.moreClickAction, bluetoothDevice)
@@ -161,22 +175,18 @@ class PopupActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
+private fun PopupContent(window: Window, onMore: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val showDialog = remember { mutableStateOf(false) }
 
     val prefs = remember { context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
-    val themeMode = remember { prefs.getInt("theme_mode", 0) }
-    val systemDark = isSystemInDarkTheme()
-    val isDarkMode = when (themeMode) {
-        1 -> false
-        2 -> true
-        else -> systemDark
-    }
+    val settings = rememberConnectionPopupSettings(prefs)
+    val popupBottom = remember(prefs) { NotificationPopupBottom.load(prefs) }
 
     val batteryParams = remember { mutableStateOf(BatteryParams()) }
     val ancMode = remember { mutableStateOf(NoiseControlMode.OFF) }
     val gameMode = remember { mutableStateOf(false) }
+    var spatialMode by remember { mutableIntStateOf(ConfigManager.SPATIAL_AUDIO_OFF) }
     val transparencyVocalEnhancement = remember { mutableStateOf(false) }
     val deviceName = remember { mutableStateOf("") }
     val productId = remember { mutableStateOf<String?>(null) }
@@ -210,16 +220,22 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
                             p1.getParcelableExtra("status", BatteryParams::class.java)!!
                     }
                     OppoPodsAction.ACTION_PODS_CONNECTED -> {
-                        deviceName.value = p1.getStringExtra("device_name") ?: ""
-                        productId.value = p1.getStringExtra("product_id") ?: productId.value
+                        val name = p1.getStringExtra("device_name") ?: deviceName.value
+                        productId.value = p1.getStringExtra("product_id")
+                            ?: productId.value.takeIf { name == deviceName.value }
+                        deviceName.value = name
                         if (!showDialog.value) showDialog.value = true
                     }
                     OppoPodsAction.ACTION_PODS_DISCONNECTED -> {
                         productId.value = null
+                        spatialMode = ConfigManager.SPATIAL_AUDIO_OFF
                         showDialog.value = false
                     }
                     OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED -> {
                         gameMode.value = p1.getBooleanExtra("enabled", false)
+                    }
+                    OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED -> {
+                        spatialMode = p1.getIntExtra("mode", ConfigManager.SPATIAL_AUDIO_OFF)
                     }
                     OppoPodsAction.ACTION_PODS_TRANSPARENCY_VOCAL_ENHANCEMENT_CHANGED -> {
                         transparencyVocalEnhancement.value = p1.getBooleanExtra("enabled", false)
@@ -236,6 +252,7 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
             addAction(OppoPodsAction.ACTION_PODS_CONNECTED)
             addAction(OppoPodsAction.ACTION_PODS_DISCONNECTED)
             addAction(OppoPodsAction.ACTION_PODS_GAME_MODE_CHANGED)
+            addAction(OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_TRANSPARENCY_VOCAL_ENHANCEMENT_CHANGED)
         }, Context.RECEIVER_EXPORTED)
 
@@ -308,49 +325,144 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
         }
     }
 
-    val dialogBgColor = if (isDarkMode) Color(0xFF1A1A1A) else Color(0xFFF7F7F7)
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    fun setSpatialMode(mode: Int) {
+        spatialMode = mode
+        prefs.edit().putInt("spatial_audio_mode", mode).apply()
+        context.sendBroadcast(Intent(OppoPodsAction.ACTION_SPATIAL_AUDIO_SET).apply {
+            putExtra("mode", mode)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        })
+    }
 
-    AppearanceModalHost(captureScene = false) {
-        AppearanceDialog(
-            title = deviceName.value.ifEmpty { stringResource(R.string.app_name) },
-            show = showDialog.value,
-            backgroundColor = dialogBgColor,
-            onDismissRequest = {
-                showDialog.value = false
-            },
-            onDismissFinished = {
-                onDone()
-            }
-        ) {
-            if (isLandscape) {
-                LandscapePopupBody(
-                    batteryParams = batteryParams.value,
-                    ancMode = ancMode.value,
-                    gameMode = gameMode.value,
-                    transparencyVocalEnhancement = transparencyVocalEnhancement.value,
-                    onAncModeChange = ::setAncMode,
-                    onGameModeChange = ::setGameMode,
-                    onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
-                    onMore = onMore,
-                    onDone = { showDialog.value = false },
-                    adaptiveModeEnabled = capabilities.adaptiveSupported
-                )
-            } else {
-                PortraitPopupBody(
-                    batteryParams = batteryParams.value,
-                    ancMode = ancMode.value,
-                    gameMode = gameMode.value,
-                    transparencyVocalEnhancement = transparencyVocalEnhancement.value,
-                    onAncModeChange = ::setAncMode,
-                    onGameModeChange = ::setGameMode,
-                    onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
-                    onMore = onMore,
-                    onDone = { showDialog.value = false },
-                    adaptiveModeEnabled = capabilities.adaptiveSupported
-                )
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val showsSpatialAudioMenu =
+        popupBottom == NotificationPopupBottom.SpatialAudio && capabilities.spatialAudioSupported
+    EarphonePopupBackdrop(window, settings, show = showDialog.value && !settings.loading) {
+        if (!settings.loading) {
+            EarphonePopupWindow(
+                settings = settings,
+                show = showDialog.value,
+                onDismiss = { showDialog.value = false },
+                onDismissFinished = onDone,
+                maxWidth = if (isLandscape) 560.dp else 420.dp,
+            ) { wallpaper ->
+                PopupSpatialAudioMenu(
+                    enabled = showsSpatialAudioMenu,
+                    selectedMode = spatialMode,
+                    onModeChange = ::setSpatialMode,
+                    settings = settings,
+                    wallpaper = wallpaper,
+                ) { bodyModifier, spatialAudioDropdown ->
+                    val bottomArea: (@Composable (Modifier) -> Unit)? = when (popupBottom) {
+                        NotificationPopupBottom.None -> null
+                        NotificationPopupBottom.GameMode -> { modifier ->
+                            PopupGameMode(gameMode.value, ::setGameMode, isLandscape, modifier)
+                        }
+                        NotificationPopupBottom.SpatialAudio -> when {
+                            capabilities.spatialAudioSupported -> { modifier ->
+                                AppearanceCard(modifier = modifier) { spatialAudioDropdown() }
+                            }
+                            capabilities.spatialSoundSwitchSupported -> { modifier ->
+                                AppearanceCard(modifier = modifier) {
+                                    SwitchPreference(
+                                        title = stringResource(R.string.spatial_sound),
+                                        checked = spatialMode != ConfigManager.SPATIAL_AUDIO_OFF,
+                                        onCheckedChange = {
+                                            setSpatialMode(if (it) ConfigManager.SPATIAL_AUDIO_FIXED else ConfigManager.SPATIAL_AUDIO_OFF)
+                                        },
+                                    )
+                                }
+                            }
+                            else -> null
+                        }
+                    }
+                    val card = Modifier.fillMaxWidth().popupWallpaperGlass(wallpaper, settings, 20.dp)
+                    val button = Modifier.popupWallpaperGlass(wallpaper, settings, GlassDialogButtonDefaults.CornerRadius)
+                    Column(
+                        modifier = bodyModifier.fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = deviceName.value.ifEmpty { stringResource(R.string.app_name) },
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MiuixTheme.textStyles.title2,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (isLandscape) {
+                            LandscapePopupBody(
+                                batteryParams = batteryParams.value,
+                                ancMode = ancMode.value,
+                                transparencyVocalEnhancement = transparencyVocalEnhancement.value,
+                                onAncModeChange = ::setAncMode,
+                                onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
+                                onMore = onMore,
+                                onDone = { showDialog.value = false },
+                                adaptiveModeEnabled = capabilities.adaptiveSupported,
+                                card = card,
+                                button = button,
+                                bottomArea = bottomArea,
+                            )
+                        } else {
+                            PortraitPopupBody(
+                                batteryParams = batteryParams.value,
+                                ancMode = ancMode.value,
+                                transparencyVocalEnhancement = transparencyVocalEnhancement.value,
+                                onAncModeChange = ::setAncMode,
+                                onTransparencyVocalEnhancementChange = ::setTransparencyVocalEnhancement,
+                                onMore = onMore,
+                                onDone = { showDialog.value = false },
+                                adaptiveModeEnabled = capabilities.adaptiveSupported,
+                                card = card,
+                                button = button,
+                                bottomArea = bottomArea,
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun PopupGameMode(
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+    landscape: Boolean,
+    modifier: Modifier,
+) {
+    if (!landscape) {
+        AppearanceCard(modifier = modifier) {
+            SwitchPreference(
+                title = stringResource(R.string.game_mode),
+                summary = stringResource(R.string.game_mode_summary),
+                checked = enabled,
+                onCheckedChange = onChange,
+            )
+        }
+        return
+    }
+
+    val color = if (enabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainer
+    val content = if (enabled) Color.White else MiuixTheme.colorScheme.onSurfaceContainer
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.defaultColors(color = color, contentColor = content),
+        pressFeedbackType = PressFeedbackType.Sink,
+        showIndication = true,
+        onClick = { onChange(!enabled) },
+        onLongPress = {},
+    ) {
+        Text(
+            text = stringResource(R.string.game_mode),
+            color = content,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -358,24 +470,25 @@ private fun PopupContent(onMore: () -> Unit, onDone: () -> Unit) {
 private fun PortraitPopupBody(
     batteryParams: BatteryParams,
     ancMode: NoiseControlMode,
-    gameMode: Boolean,
     transparencyVocalEnhancement: Boolean,
     onAncModeChange: (NoiseControlMode) -> Unit,
-    onGameModeChange: (Boolean) -> Unit,
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit,
     onMore: () -> Unit,
     onDone: () -> Unit,
-    adaptiveModeEnabled: Boolean = true
+    adaptiveModeEnabled: Boolean,
+    card: Modifier,
+    button: Modifier,
+    bottomArea: (@Composable (Modifier) -> Unit)?,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        AppearanceCard(modifier = Modifier.fillMaxWidth()) {
+        AppearanceCard(modifier = card) {
             PodStatus(
                 batteryParams,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        AppearanceCard(modifier = Modifier.fillMaxWidth()) {
+        AppearanceCard(modifier = card) {
             AncSwitch(
                 ancStatus = ancMode,
                 onAncModeChange = onAncModeChange,
@@ -384,14 +497,9 @@ private fun PortraitPopupBody(
                 onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        AppearanceCard(modifier = Modifier.fillMaxWidth()) {
-            SwitchPreference(
-                title = stringResource(R.string.game_mode),
-                summary = stringResource(R.string.game_mode_summary),
-                checked = gameMode,
-                onCheckedChange = onGameModeChange
-            )
+        if (bottomArea != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            bottomArea(card)
         }
         Spacer(modifier = Modifier.height(16.dp))
         Row(
@@ -401,12 +509,12 @@ private fun PortraitPopupBody(
             AppearanceButton(
                 text = stringResource(R.string.more),
                 onClick = onMore,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).then(button)
             )
             AppearanceButton(
                 text = stringResource(R.string.done),
                 onClick = onDone,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).then(button)
             )
         }
     }
@@ -416,14 +524,15 @@ private fun PortraitPopupBody(
 private fun LandscapePopupBody(
     batteryParams: BatteryParams,
     ancMode: NoiseControlMode,
-    gameMode: Boolean,
     transparencyVocalEnhancement: Boolean,
     onAncModeChange: (NoiseControlMode) -> Unit,
-    onGameModeChange: (Boolean) -> Unit,
     onTransparencyVocalEnhancementChange: (Boolean) -> Unit,
     onMore: () -> Unit,
     onDone: () -> Unit,
-    adaptiveModeEnabled: Boolean = true
+    adaptiveModeEnabled: Boolean,
+    card: Modifier,
+    button: Modifier,
+    bottomArea: (@Composable (Modifier) -> Unit)?,
 ) {
     Row(
         modifier = Modifier
@@ -438,7 +547,7 @@ private fun LandscapePopupBody(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.Center
         ) {
-            AppearanceCard(modifier = Modifier.fillMaxWidth()) {
+            AppearanceCard(modifier = card) {
                 PodStatus(
                     batteryParams,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -446,7 +555,7 @@ private fun LandscapePopupBody(
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
-            AppearanceCard(modifier = Modifier.fillMaxWidth()) {
+            AppearanceCard(modifier = card) {
                 AncSwitch(
                     ancMode,
                     onAncModeChange = onAncModeChange,
@@ -463,39 +572,20 @@ private fun LandscapePopupBody(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.Center
         ) {
-            val gameModeCardColor = if (gameMode) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainer
-            val gameModeTextColor = if (gameMode) Color.White else MiuixTheme.colorScheme.onSurfaceContainer
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(
-                    color = gameModeCardColor,
-                    contentColor = gameModeTextColor
-                ),
-                pressFeedbackType = PressFeedbackType.Sink,
-                showIndication = true,
-                onClick = { onGameModeChange(!gameMode) },
-                onLongPress = {}
-            ) {
-                Text(
-                    text = stringResource(R.string.game_mode),
-                    color = if (gameMode) Color.White else MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    textAlign = TextAlign.Center
-                )
+            if (bottomArea != null) {
+                bottomArea(card)
+                Spacer(modifier = Modifier.height(6.dp))
             }
-            Spacer(modifier = Modifier.height(6.dp))
             AppearanceButton(
                 text = stringResource(R.string.more),
                 onClick = onMore,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().then(button)
             )
             Spacer(modifier = Modifier.height(6.dp))
             AppearanceButton(
                 text = stringResource(R.string.done),
                 onClick = onDone,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().then(button)
             )
         }
     }

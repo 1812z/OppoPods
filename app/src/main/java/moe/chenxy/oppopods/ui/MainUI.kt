@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import moe.chenxy.oppopods.OppoPodsApp
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.config.ConfigManager
+import moe.chenxy.oppopods.config.NotificationPopupBottom
 import moe.chenxy.oppopods.config.A2dpPreferences
 import moe.chenxy.oppopods.artwork.PodImagePrefs
 import moe.chenxy.oppopods.artwork.ui.rememberArtworkPicker
@@ -111,7 +112,7 @@ sealed interface Screen : NavKey {
     @Serializable
     data object FocusNotificationSettings : Screen
     @Serializable
-    data object ConnectionPopupSettings : Screen
+    data class ConnectionPopupSettings(val startAtAppearance: Boolean = false) : Screen
     @Serializable
     data object BlurEffects : Screen
     @Serializable
@@ -142,6 +143,8 @@ fun MainUI(
     onAccentModeChange: (Int) -> Unit = {},
     appLanguage: MutableState<Int> = mutableStateOf(AppLocale.SYSTEM),
     onAppLanguageChange: (Int) -> Unit = {},
+    openEarphones: Boolean = false,
+    onEarphonesOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -158,8 +161,8 @@ fun MainUI(
     val dualDeviceConnection = remember { mutableStateOf(false) }
     val hiRes = remember { mutableStateOf(false) }
     val tabs = remember { MainTab.entries.toList() }
-    var selectedTab by remember { mutableStateOf(MainTab.Module) }
-    var hasAppliedDefaultTab by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(if (openEarphones) MainTab.Earphones else MainTab.Module) }
+    var hasAppliedDefaultTab by remember { mutableStateOf(openEarphones) }
     var hasAutoOpenedConnectedDevice by remember { mutableStateOf(false) }
     var bluetoothState by remember { mutableStateOf(readBluetoothState(context)) }
     var xposedService by remember { mutableStateOf(OppoPodsApp.xposedService) }
@@ -178,6 +181,7 @@ fun MainUI(
     // Auto game mode preference (persisted)
     val prefs = remember { context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
     val popupSettings = rememberConnectionPopupSettings(prefs)
+    var notificationPopupBottom by remember(prefs) { mutableStateOf(NotificationPopupBottom.load(prefs)) }
     val appConfig = remember { ConfigManager.refreshFromPrefs(prefs) }
     val autoGameMode = remember { mutableStateOf(appConfig.autoGameMode) }
     val milinkCardFeatures = remember { mutableStateOf(appConfig.milinkCardFeatures) }
@@ -232,6 +236,18 @@ fun MainUI(
     LaunchedEffect(displayTitle) {
         if (displayTitle.isNotEmpty()) {
             mainTitle.value = displayTitle
+        }
+    }
+
+    LaunchedEffect(openEarphones) {
+        if (openEarphones) {
+            while (backStack.size > 1) backStack.removeLast()
+            hasAppliedDefaultTab = true
+            selectedTab = MainTab.Earphones
+            showDevicePicker = false
+            sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_PODS_UI_INIT)
+            sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_REFRESH_STATUS)
+            onEarphonesOpened()
         }
     }
 
@@ -783,7 +799,7 @@ fun MainUI(
                     onAppLanguageChange(it)
                 },
                 onOpenRfcommDebug = { backStack.add(Screen.RfcommDebug) },
-                onOpenConnectionPopup = { backStack.add(Screen.ConnectionPopupSettings) },
+                onOpenConnectionPopup = { backStack.add(Screen.ConnectionPopupSettings()) },
                 onOpenFocusNotification = { backStack.add(Screen.FocusNotificationSettings) },
                 onOpenSuperIsland = { backStack.add(Screen.SuperIslandSettings) },
                 onOpenDeviceInterconnection = { backStack.add(Screen.DeviceInterconnectionSettings) },
@@ -816,8 +832,12 @@ fun MainUI(
                 )
             }
         }
-        entry<Screen.ConnectionPopupSettings> {
-            ConnectionPopupSettingsPage(settings = popupSettings, onBack = { backStack.removeLast() })
+        entry<Screen.ConnectionPopupSettings> { screen ->
+            ConnectionPopupSettingsPage(
+                settings = popupSettings,
+                onBack = { backStack.removeLast() },
+                startAtAppearance = screen.startAtAppearance,
+            )
         }
         entry<Screen.FocusNotificationSettings> {
             FocusNotificationSettingsPage(
@@ -844,6 +864,13 @@ fun MainUI(
                     moreClickAction.value = it
                     ConfigManager.updateMoreClickAction(prefs, xposedService, it)
                 },
+                popupBottom = notificationPopupBottom,
+                onPopupBottomChange = {
+                    notificationPopupBottom = it
+                    it.save(prefs)
+                },
+                useSpatialSoundLabel = displayCapabilities.spatialSoundSwitchSupported,
+                onOpenPopupAppearance = { backStack.add(Screen.ConnectionPopupSettings(startAtAppearance = true)) },
                 onBack = { backStack.removeLast() },
             )
         }

@@ -10,11 +10,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
-import android.view.Window
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,10 +21,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.WindowCompat
-import java.util.function.Consumer
 import kotlinx.coroutines.delay
+import moe.chenxy.oppopods.MainActivity
 import moe.chenxy.oppopods.artwork.PodImagePrefs
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.config.ConnectionPopupPreferences
@@ -35,11 +31,9 @@ import moe.chenxy.oppopods.ui.AppLocale
 import moe.chenxy.oppopods.ui.AppTheme
 import moe.chenxy.oppopods.ui.AppearanceSettings
 import moe.chenxy.oppopods.ui.LocalAppearance
-import moe.chenxy.oppopods.ui.components.AppearanceModalHost
 import moe.chenxy.oppopods.utils.AppVisibility
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.OppoPodsAction
-import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 
 private const val DISMISS_DELAY_MS = 8_000L
@@ -135,33 +129,36 @@ class ConnectionPopupActivity : ComponentActivity() {
                         accentMode = prefs.getInt("accent_mode", 0),
                         seedColor = Color(appearance.seedColor),
                     ) {
-                        val radius = with(LocalDensity.current) { appearance.interfaceGlass.radius.roundToPx() }
-                        val blur = rememberWindowBlur(
-                            window,
-                            radius.takeIf { appearance.glassEnabled && appearance.interfaceGlass.enabled } ?: 0,
-                        )
-                        val color = GlassDialogDefaults.containerColor()
-                        AppearanceModalHost(captureScene = false) {
-                            earphone?.let { device ->
-                                ConnectionPopup(
-                                    device = device,
-                                    resources = artwork.firstOrNull { it.address.equals(device.address, ignoreCase = true) },
-                                    settings = settings,
-                                    show = !dismissRequested,
-                                    containerColor = if (blur) {
-                                        color.copy(alpha = 0.70f + 0.24f * appearance.interfaceGlass.tintStrength)
-                                    } else {
-                                        color
-                                    },
-                                    onDismiss = { dismissRequested = true },
-                                    onDismissFinished = { if (dismissRequested) finish() },
-                                )
+                        EarphonePopupBackdrop(window, settings, show = !settings.loading && !dismissRequested) {
+                            if (!settings.loading) {
+                                earphone?.let { device ->
+                                    ConnectionPopup(
+                                        device = device,
+                                        resources = artwork.firstOrNull { it.address.equals(device.address, ignoreCase = true) },
+                                        settings = settings,
+                                        show = !dismissRequested,
+                                        onOpenSettings = ::openEarphones,
+                                        onDismiss = { dismissRequested = true },
+                                        onDismissFinished = { if (dismissRequested) finish() },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private fun openEarphones() {
+        runCatching {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .setAction(MainActivity.ACTION_OPEN_EARPHONES)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onSuccess { finish() }
+            .onFailure { Log.w("OppoPods-Popup", "Could not open earphone settings", it) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -193,7 +190,7 @@ class ConnectionPopupActivity : ComponentActivity() {
     private fun acceptRequest(intent: Intent, restoredConnection: Long? = null): Boolean {
         val event = intent.freshConnectionEvent() ?: return false
         if (event <= mostRecentConnection && event != restoredConnection) return false
-        if (!ConnectionPopupPreferences.isEnabled(prefs)) return false
+        if (!ConnectionPopupPreferences.shouldShow(prefs, resources.configuration)) return false
         // Falls back to the in-process state in case the preference was not synced yet.
         if (AppVisibility.isAppVisible) return false
         val address = intent.getStringExtra("address")?.takeIf { it.isNotBlank() } ?: return false
@@ -217,7 +214,7 @@ class ConnectionPopupReceiver : BroadcastReceiver() {
         val event = intent.freshConnectionEvent() ?: return
         if (event <= mostRecentConnection || !Settings.canDrawOverlays(context)) return
         val prefs = context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE)
-        if (!ConnectionPopupPreferences.isEnabled(prefs)) return
+        if (!ConnectionPopupPreferences.shouldShow(prefs, context.resources.configuration)) return
         if (AppVisibility.isAppVisible) return
         runCatching {
             context.startActivity(
@@ -239,21 +236,3 @@ private fun Intent.popupProductId(): String? =
 
 private fun Intent.popupColor(): Int? =
     getIntExtra("artwork_color", -1).takeIf { it in 0..15 }
-
-@Composable
-private fun rememberWindowBlur(window: Window, radius: Int): Boolean {
-    if (radius <= 0) return false
-    val manager = window.windowManager
-    var enabled by remember(manager) { mutableStateOf(manager.isCrossWindowBlurEnabled) }
-    DisposableEffect(window, radius) {
-        val listener = Consumer<Boolean> { enabled = it }
-        manager.addCrossWindowBlurEnabledListener(window.context.mainExecutor, listener)
-        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        window.attributes = window.attributes.apply { setBlurBehindRadius(radius.coerceAtMost(80)) }
-        onDispose {
-            manager.removeCrossWindowBlurEnabledListener(listener)
-            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        }
-    }
-    return enabled
-}

@@ -23,6 +23,8 @@ fun App(
     onAccentModeChange: (Int) -> Unit = {},
     appLanguage: MutableState<Int> = mutableStateOf(AppLocale.SYSTEM),
     onAppLanguageChange: (Int) -> Unit = {},
+    openEarphones: Boolean = false,
+    onEarphonesOpened: () -> Unit = {},
 ) {
     val colorSchemeMode = when (themeMode.value) {
         1 -> ColorSchemeMode.Light
@@ -48,6 +50,8 @@ fun App(
                         onAccentModeChange = onAccentModeChange,
                         appLanguage = appLanguage,
                         onAppLanguageChange = onAppLanguageChange,
+                        openEarphones = openEarphones,
+                        onEarphonesOpened = onEarphonesOpened,
                     )
                 }
             }

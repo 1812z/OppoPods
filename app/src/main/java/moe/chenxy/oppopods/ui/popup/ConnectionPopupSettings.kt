@@ -29,6 +29,11 @@ import java.io.IOException
 private const val PREF_BLUR = "connection_popup_background_blur"
 private const val PREF_BRIGHTNESS = "connection_popup_background_brightness"
 private const val PREF_DARK_BRIGHTNESS = "connection_popup_background_dark_brightness"
+private const val PREF_BLUR_BEHIND = "connection_popup_blur_behind"
+private const val PREF_GLASS = "connection_popup_glass"
+private const val PREF_GLASS_TRANSPARENCY = "connection_popup_glass_transparency"
+private const val PREF_GLASS_RADIUS = "connection_popup_glass_radius"
+internal const val MAX_POPUP_BLUR_RADIUS = 80
 
 internal data class PopupImageParameters(
     val blur: Int,
@@ -42,6 +47,14 @@ internal class ConnectionPopupSettings(context: Context, private val prefs: Shar
 
     var enabled by mutableStateOf(ConnectionPopupPreferences.isEnabled(prefs))
         private set
+    var skipLandscape by mutableStateOf(ConnectionPopupPreferences.skipsLandscape(prefs))
+        private set
+    var blurBehind by mutableStateOf(prefs.getBoolean(PREF_BLUR_BEHIND, false))
+        private set
+    var glassEnabled by mutableStateOf(prefs.getBoolean(PREF_GLASS, false))
+        private set
+    var glassTransparency by mutableStateOf(prefs.getInt(PREF_GLASS_TRANSPARENCY, 18).coerceIn(0, 100))
+    var glassRadius by mutableStateOf(prefs.getInt(PREF_GLASS_RADIUS, 30).coerceIn(0, MAX_POPUP_BLUR_RADIUS))
     var background by mutableStateOf<Bitmap?>(null)
         private set
     var loading by mutableStateOf(true)
@@ -54,6 +67,28 @@ internal class ConnectionPopupSettings(context: Context, private val prefs: Shar
         ),
     )
         private set
+
+    fun updateSkipLandscape(enabled: Boolean) {
+        skipLandscape = enabled
+        ConnectionPopupPreferences.setSkipsLandscape(prefs, OppoPodsApp.xposedService, enabled)
+    }
+
+    fun updateBlurBehind(enabled: Boolean) {
+        blurBehind = enabled
+        prefs.edit().putBoolean(PREF_BLUR_BEHIND, enabled).apply()
+    }
+
+    fun updateGlassEnabled(enabled: Boolean) {
+        glassEnabled = enabled
+        prefs.edit().putBoolean(PREF_GLASS, enabled).apply()
+    }
+
+    fun saveGlassParameters() {
+        prefs.edit()
+            .putInt(PREF_GLASS_TRANSPARENCY, glassTransparency)
+            .putInt(PREF_GLASS_RADIUS, glassRadius)
+            .apply()
+    }
 
     suspend fun load() {
         background = withContext(Dispatchers.IO) {

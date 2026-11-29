@@ -18,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import moe.chenxy.oppopods.ui.LocalAppearance
@@ -40,7 +41,11 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-private class ModalLayer(val backdrop: LayerBackdrop?)
+private class ModalLayer(val backdrop: LayerBackdrop?, val glass: Boolean)
+
+internal data class WindowDialogGlass(val transparency: Int, val radius: Dp) {
+    val tintStrength get() = 1f - transparency / 100f
+}
 
 private class ModalHostState(val backdrop: LayerBackdrop?) {
     val layers = mutableStateListOf<ModalLayer>()
@@ -52,7 +57,6 @@ private val LocalModalHost = staticCompositionLocalOf<ModalHostState?> { null }
 @Composable
 internal fun AppearanceModalHost(captureScene: Boolean = true, content: @Composable () -> Unit) {
     val surface = MiuixTheme.colorScheme.surface
-    val glassEnabled = interfaceGlassEnabled()
     val backdrop = if (captureScene && isRuntimeShaderSupported()) {
         rememberLayerBackdrop {
             drawRect(surface)
@@ -69,7 +73,7 @@ internal fun AppearanceModalHost(captureScene: Boolean = true, content: @Composa
             containerColor = if (captureScene) surface else Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) {
-            val capture = if (glassEnabled && backdrop != null && host.layers.isNotEmpty()) {
+            val capture = if (backdrop != null && host.layers.any { it.glass }) {
                 Modifier.layerBackdrop(backdrop)
             } else {
                 Modifier
@@ -117,34 +121,37 @@ internal fun AppearanceDialog(
 internal fun AppearanceWindowDialog(
     show: Boolean,
     title: String,
+    glass: WindowDialogGlass? = null,
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val glassEnabled = interfaceGlassEnabled()
-    val glassSettings = LocalAppearance.current.interfaceGlass
-    val radius = 32.dp
-    val shape = remember { GlassShape(radius) }
-    val containerColor = GlassDialogDefaults.containerColor()
-    AppearanceModalSurface(show, null) { backdrop, capture, onHidden ->
-        WindowDialog(
-            show = show,
-            modifier = capture.glassPanel(
+    val cornerRadius = 32.dp
+    val shape = remember { GlassShape(cornerRadius) }
+    AppearanceModalSurface(show, null, glassEnabled = glass != null) { backdrop, capture, onHidden ->
+        val surface = if (glass == null) {
+            capture
+        } else {
+            capture.glassPanel(
                 backdrop = backdrop,
                 shape = shape,
-                material = appearanceMaterial(GlassDialogDefaults.material(), glassSettings),
+                material = appearanceMaterial(GlassDialogDefaults.material(), glass.radius, glass.tintStrength),
                 stroke = GlassDialogDefaults.stroke().takeIf { backdrop != null },
                 shadow = null,
                 shading = false,
-                fallback = Modifier.clip(shape).background(containerColor),
-            ),
+                fallback = Modifier.clip(shape).background(GlassDialogDefaults.containerColor()),
+            )
+        }
+        WindowDialog(
+            show = show,
+            modifier = surface,
             title = title,
-            backgroundColor = Color.Transparent,
-            cornerRadius = radius,
-            motion = if (glassEnabled) DialogMotion.Glass else DialogMotion.Default,
+            backgroundColor = if (glass == null) DialogDefaults.backgroundColor() else Color.Transparent,
+            cornerRadius = cornerRadius,
+            motion = if (glass == null) DialogMotion.Default else DialogMotion.Glass,
             onDismissRequest = onDismissRequest,
             onDismissFinished = onHidden,
         ) {
-            ModalControlScope(glassEnabled, content)
+            ModalControlScope(glass != null, content, tintStrength = glass?.tintStrength)
         }
     }
 }
@@ -198,9 +205,11 @@ internal fun AppearanceBottomSheet(
 private fun ModalControlScope(
     glassEnabled: Boolean,
     content: @Composable () -> Unit,
+    tintStrength: Float? = null,
 ) {
     CompositionLocalProvider(
         LocalModalGlassEnabled provides glassEnabled,
+        LocalModalGlassTintStrength provides tintStrength,
         content = content,
     )
 }
@@ -209,6 +218,7 @@ private fun ModalControlScope(
 private fun AppearanceModalSurface(
     show: Boolean,
     onDismissFinished: (() -> Unit)?,
+    glassEnabled: Boolean = interfaceGlassEnabled(),
     content: @Composable (Backdrop?, Modifier, () -> Unit) -> Unit,
 ) {
     var mounted by remember { mutableStateOf(false) }
@@ -217,7 +227,7 @@ private fun AppearanceModalSurface(
 
     val host = LocalModalHost.current
     val panelBackdrop = if (host?.backdrop != null) rememberLayerBackdrop() else null
-    val layer = remember(panelBackdrop) { ModalLayer(panelBackdrop) }
+    val layer = remember(panelBackdrop, glassEnabled) { ModalLayer(panelBackdrop, glassEnabled) }
     DisposableEffect(host, layer) {
         host?.layers?.add(layer)
         onDispose { host?.layers?.remove(layer) }
@@ -226,7 +236,6 @@ private fun AppearanceModalSurface(
     val layers = host?.layers.orEmpty()
     val index = layers.indexOf(layer)
     val isTopmost = index < 0 || index == layers.lastIndex
-    val glassEnabled = interfaceGlassEnabled()
     val scene = host?.backdrop?.takeIf { glassEnabled }
     val backdrop = if (scene != null) {
         // A panel can sample the scene and the panels below it in display order.
@@ -235,7 +244,7 @@ private fun AppearanceModalSurface(
     } else {
         null
     }
-    val capture = if (scene != null && panelBackdrop != null && !isTopmost) {
+    val capture = if (panelBackdrop != null && !isTopmost && layers.drop(index + 1).any { it.glass }) {
         Modifier.layerBackdrop(panelBackdrop)
     } else {
         Modifier
