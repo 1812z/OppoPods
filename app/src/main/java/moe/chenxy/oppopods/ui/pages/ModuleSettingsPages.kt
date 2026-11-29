@@ -262,6 +262,8 @@ internal fun DeviceInterconnectionSettingsPage(
 
 @Composable
 internal fun BehaviorSettingsPage(
+    autoSwitchAudioOutput: Boolean,
+    onAutoSwitchAudioOutputChange: (Boolean) -> Unit,
     autoGameMode: MutableState<Boolean>,
     onAutoGameModeChange: (Boolean) -> Unit,
     forceHeadsetIcon: MutableState<Boolean>,
@@ -275,6 +277,12 @@ internal fun BehaviorSettingsPage(
                     title = stringResource(R.string.auto_game_mode),
                     checked = autoGameMode.value,
                     onCheckedChange = onAutoGameModeChange,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.auto_switch_audio_output),
+                    summary = stringResource(R.string.auto_switch_audio_output_summary),
+                    checked = autoSwitchAudioOutput,
+                    onCheckedChange = onAutoSwitchAudioOutputChange,
                 )
                 SwitchPreference(
                     title = stringResource(R.string.force_headset_icon),

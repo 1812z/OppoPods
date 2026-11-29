@@ -7,6 +7,8 @@
     <string name="settings_miscellaneous">Miscellaneous</string>
     <string name="settings_device_interconnection">Device interconnection</string>
     <string name="settings_behavior">Behavior</string>
+    <string name="auto_switch_audio_output">Automatically switch audio output</string>
+    <string name="auto_switch_audio_output_summary">Switch media to the speaker when both earbuds are removed and restore earbud audio when either is worn.</string>
     <string name="settings_spoofing_parameters">Spoofing parameters</string>
     <string name="module">Module</string>
     <string name="earphones">Earphones</string>

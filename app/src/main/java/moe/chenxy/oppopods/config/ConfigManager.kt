@@ -20,6 +20,7 @@ data class AppConfig(
     val forceHeadsetIcon: Boolean = true,
     val leAudio: LeAudioConfig = LeAudioConfig(),
     val focusNotificationQuickActions: Boolean = true,
+    val autoSwitchAudioOutput: Boolean = false,
 )
 
 object ConfigManager {
@@ -148,6 +149,10 @@ object ConfigManager {
 
     fun updateAutoGameMode(prefs: SharedPreferences, service: XposedService?, enabled: Boolean) {
         save(prefs, service, current().copy(autoGameMode = enabled))
+    }
+
+    fun updateAutoSwitchAudioOutput(prefs: SharedPreferences, service: XposedService?, enabled: Boolean) {
+        save(prefs, service, current().copy(autoSwitchAudioOutput = enabled))
     }
 
     fun updateFocusNotification(prefs: SharedPreferences, service: XposedService?, enabled: Boolean) {

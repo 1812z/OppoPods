@@ -198,6 +198,7 @@ fun MainUI(
     var notificationPopupBottom by remember(prefs) { mutableStateOf(NotificationPopupBottom.load(prefs)) }
     val appConfig = remember { ConfigManager.refreshFromPrefs(prefs) }
     val autoGameMode = remember { mutableStateOf(appConfig.autoGameMode) }
+    val autoSwitchAudioOutput = remember { mutableStateOf(appConfig.autoSwitchAudioOutput) }
     val milinkCardFeatures = remember { mutableStateOf(appConfig.milinkCardFeatures) }
     val notificationClickAction = remember { mutableStateOf(appConfig.notificationClickAction) }
     val moreClickAction = remember { mutableStateOf(appConfig.moreClickAction) }
@@ -1085,6 +1086,12 @@ fun MainUI(
         }
         entry<Screen.BehaviorSettings> {
             BehaviorSettingsPage(
+                autoSwitchAudioOutput = autoSwitchAudioOutput.value,
+                onAutoSwitchAudioOutputChange = {
+                    autoSwitchAudioOutput.value = it
+                    ConfigManager.updateAutoSwitchAudioOutput(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.android.bluetooth")
+                },
                 autoGameMode = autoGameMode,
                 onAutoGameModeChange = {
                     autoGameMode.value = it

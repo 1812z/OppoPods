@@ -8,6 +8,8 @@
     <string name="settings_miscellaneous">杂项</string>
     <string name="settings_device_interconnection">设备互联</string>
     <string name="settings_behavior">行为</string>
+    <string name="auto_switch_audio_output">自动切换输出设备</string>
+    <string name="auto_switch_audio_output_summary">摘下两只耳机后自动外放，戴回任意一只则恢复耳机输出。</string>
     <string name="settings_spoofing_parameters">伪装参数</string>
     <string name="module">模块</string>
     <string name="earphones">耳机</string>

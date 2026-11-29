@@ -65,6 +65,8 @@ object RfcommController {
     private var scanToken: MediaRouter2.ScanToken? = null
     var routes: List<MediaRoute2Info> = listOf()
     private lateinit var mediaRouter: MediaRouter2
+    // Accessed on the Bluetooth process's main thread.
+    private var wearAudioRestoreRoute: MediaRoute2Info? = null
 
     // Status
     private var mShowedConnectedToast = false
@@ -327,6 +329,9 @@ object RfcommController {
             }
             OppoPodsAction.ACTION_CONFIG_CHANGED -> {
                 ConfigManager.refreshFromPrefs(mPrefs)
+                if (!ConfigManager.current().autoSwitchAudioOutput) {
+                    wearAudioRestoreRoute = null
+                }
                 Log.d(TAG, "Config synced")
                 if (!currentCapabilities().adaptiveSupported && currentAnc == 4) {
                     setANCMode(2)
@@ -551,6 +556,64 @@ object RfcommController {
         }
     }
 
+    private fun updateWearAudioOutput(previous: WearStatus, current: WearStatus) {
+        if (!ConfigManager.current().autoSwitchAudioOutput) return
+        val wearing = current.left == WearState.WEARING || current.right == WearState.WEARING
+        val previouslyWearing = previous.left == WearState.WEARING || previous.right == WearState.WEARING
+        val bothOut = current.left != null && current.right != null && !wearing
+        val previouslyBothOut = previous.left != null && previous.right != null && !previouslyWearing
+        if (!(wearing && !previouslyWearing) && !(bothOut && !previouslyBothOut)) return
+
+        val context = mContext ?: return
+        val activeSocket = socket ?: return
+        context.mainExecutor.execute {
+            if (socket !== activeSocket || !ConfigManager.current().autoSwitchAudioOutput) return@execute
+            runCatching {
+                val controller = mediaRouter.systemController
+                val selected = controller.selectedRoutes.singleOrNull() ?: return@execute
+                val systemRoutes = (controller.transferableRoutes + mediaRouter.routes)
+                    .filter { it.isSystemRoute }
+                    .distinctBy { it.id }
+                if (wearing) {
+                    val original = wearAudioRestoreRoute ?: return@execute
+                    // Respect manual transfers to another output while the earbuds are out.
+                    if (selected.type == MediaRoute2Info.TYPE_BUILTIN_SPEAKER || selected.id == original.id) {
+                        val headset = systemRoutes.firstOrNull { it.id == original.id }
+                            ?: findWearHeadsetRoute(systemRoutes)
+                            ?: return@execute
+                        mediaRouter.transferTo(headset)
+                    }
+                    wearAudioRestoreRoute = null
+                } else {
+                    val headset = findWearHeadsetRoute(systemRoutes + selected) ?: return@execute
+                    if (selected.id != headset.id) return@execute
+                    val speaker = systemRoutes.firstOrNull { it.type == MediaRoute2Info.TYPE_BUILTIN_SPEAKER }
+                        ?: return@execute
+                    mediaRouter.transferTo(speaker)
+                    wearAudioRestoreRoute = headset
+                }
+            }.onFailure { Log.w(TAG, "Unable to switch media output for wear status: ${it.message}") }
+        }
+    }
+
+    private fun findWearHeadsetRoute(routes: List<MediaRoute2Info>): MediaRoute2Info? {
+        val headsetRoutes = routes.filter {
+            it.isSystemRoute && it.type in setOf(
+                MediaRoute2Info.TYPE_BLUETOOTH_A2DP,
+                MediaRoute2Info.TYPE_BLE_HEADSET,
+                MediaRoute2Info.TYPE_HEARING_AID,
+            )
+        }.distinctBy { it.id }
+        val byAddress = headsetRoutes.firstOrNull { route ->
+            val address = runCatching { callMethod(route, "getAddress") as? String }.getOrNull()
+            address.equals(mDevice.address, ignoreCase = true)
+        }
+        if (byAddress != null) return byAddress
+        // A grouped LE Audio route can use a different address than the RFCOMM device.
+        val names = listOfNotNull(mDevice.alias, mDevice.name).filter { it.isNotBlank() }
+        return headsetRoutes.singleOrNull { it.name.toString() in names }
+    }
+
     private fun createRfcommSocket(device: BluetoothDevice): BluetoothSocket {
         return device.createRfcommSocketToServiceRecord(OPPO_RFCOMM_UUID)
     }
@@ -566,6 +629,8 @@ object RfcommController {
         mContext = context
         mDevice = device
         mPrefs = prefs
+        wearAudioRestoreRoute = null
+        currentWearStatus = WearStatus()
         cachedDeviceName = device.name ?: ""
         mShowedConnectedToast = false
         currentBatteryParams = BatteryParams()
@@ -969,6 +1034,7 @@ object RfcommController {
             Log.d(TAG, "Wear status received: $wearResult")
             val previousWearStatus = currentWearStatus
             currentWearStatus = mergeWearStatus(currentWearStatus, wearResult)
+            updateWearAudioOutput(previousWearStatus, currentWearStatus)
             changeUIWearStatus(currentWearStatus)
             showIslandForWearStatusChange(previousWearStatus, currentWearStatus)
             return
@@ -1153,6 +1219,7 @@ object RfcommController {
 
     fun disconnectedPod(context: Context, device: BluetoothDevice) {
         isConnected = false
+        wearAudioRestoreRoute = null
         connectionJob?.cancel()
         reconnectJob?.cancel()
         readerJob?.cancel()
