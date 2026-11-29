@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,7 @@ fun PodDetailPage(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     bottomContentPadding: Dp = 16.dp,
     podName: String,
+    connected: Boolean = true,
     batteryParams: BatteryParams,
     wearStatus: WearStatus = WearStatus(),
     ancMode: NoiseControlMode,
@@ -126,6 +128,7 @@ fun PodDetailPage(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 podControlItems(
+                    connected = connected,
                     batteryParams = batteryParams,
                     wearStatus = wearStatus,
                     ancMode = ancMode,
@@ -176,6 +179,7 @@ fun PodDetailPage(
         }
 
         podControlItems(
+            connected = connected,
             batteryParams = batteryParams,
             wearStatus = wearStatus,
             ancMode = ancMode,
@@ -207,6 +211,7 @@ fun PodDetailPage(
 }
 
 private fun LazyListScope.podControlItems(
+    connected: Boolean,
     batteryParams: BatteryParams,
     wearStatus: WearStatus,
     ancMode: NoiseControlMode,
@@ -244,19 +249,28 @@ private fun LazyListScope.podControlItems(
         AppearanceCard(
             modifier = Modifier.padding(horizontal = 12.dp)
         ) {
-            PodStatus(
-                batteryParams = batteryParams,
-                wearStatus = wearStatus,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp)
-            )
+            if (connected) {
+                PodStatus(
+                    batteryParams = batteryParams,
+                    wearStatus = wearStatus,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.earphone_disconnected),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                )
+            }
         }
     }
 
     item {
         AppearanceCard(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp).alpha(if (connected) 1f else 0.55f)
         ) {
             AncSwitch(
+                enabled = connected,
                 ancStatus = ancMode,
                 onAncModeChange = onAncModeChange,
                 smartAncLevel = smartAncLevel,
@@ -275,6 +289,7 @@ private fun LazyListScope.podControlItems(
                 SwitchPreference(
                     title = stringResource(R.string.game_mode),
                     summary = stringResource(R.string.game_mode_summary),
+                    enabled = connected,
                     checked = gameMode,
                     onCheckedChange = onGameModeChange
                 )
@@ -288,7 +303,7 @@ private fun LazyListScope.podControlItems(
                         if (blockedBySpatial) R.string.hi_res_audio_mutex_summary else R.string.hi_res_audio_summary
                     ),
                     checked = hiResAudio,
-                    enabled = !blockedBySpatial,
+                    enabled = connected && !blockedBySpatial,
                     onCheckedChange = onHiResChange
                 )
             }
@@ -301,6 +316,7 @@ private fun LazyListScope.podControlItems(
                 AppearanceDropdown(
                     title = stringResource(R.string.spatial_audio),
                     summary = stringResource(R.string.spatial_audio_summary),
+                    enabled = connected,
                     items = spatialAudioOptions,
                     selectedIndex = spatialAudioValues.indexOf(spatialAudioMode).coerceAtLeast(0),
                     onSelectedIndexChange = { onSpatialAudioModeChange(spatialAudioValues[it]) }
@@ -308,6 +324,7 @@ private fun LazyListScope.podControlItems(
             }
             if (spatialSoundSupported) {
                 SwitchPreference(
+                    enabled = connected,
                     title = stringResource(R.string.spatial_sound),
                     summary = stringResource(if (spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF) R.string.enabled else R.string.off),
                     checked = spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF,
@@ -318,6 +335,7 @@ private fun LazyListScope.podControlItems(
             }
             if (equalizerVisible) {
                 BasicComponent(
+                    enabled = connected,
                     title = stringResource(R.string.eq_preset_title),
                     summary = stringResource(R.string.eq_preset_summary),
                     onClick = onOpenEqualizer,
@@ -331,6 +349,7 @@ private fun LazyListScope.podControlItems(
             }
             if (dualDeviceSupported) {
                 SwitchPreference(
+                    enabled = connected,
                     title = stringResource(R.string.dual_device_connection),
                     summary = stringResource(if (dualDeviceConnection) R.string.enabled else R.string.off),
                     checked = dualDeviceConnection,
@@ -341,7 +360,7 @@ private fun LazyListScope.podControlItems(
     }
     item {
         AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-            EarphoneFeatureLink(R.string.earphone_more_features, onOpen = onOpenMoreFeatures)
+            EarphoneFeatureLink(R.string.earphone_more_features, enabled = connected, onOpen = onOpenMoreFeatures)
         }
     }
     item {

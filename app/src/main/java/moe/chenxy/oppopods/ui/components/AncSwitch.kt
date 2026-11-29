@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.chenxy.oppopods.R
@@ -52,7 +54,8 @@ fun AncSwitch(
     compact: Boolean = false,
     adaptiveModeEnabled: Boolean = true,
     transparencyVocalEnhancement: Boolean = false,
-    onTransparencyVocalEnhancementChange: ((Boolean) -> Unit)? = null
+    onTransparencyVocalEnhancementChange: ((Boolean) -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
     val verticalPadding = if (compact) 8.dp else 16.dp
     Column(
@@ -71,7 +74,8 @@ fun AncSwitch(
                 isSelected = ancStatus.isNoiseCancellation(),
                 onClick = { onAncModeChange(NoiseControlMode.NOISE_CANCELLATION) },
                 modifier = Modifier.weight(1f),
-                compact = compact
+                compact = compact,
+                enabled = enabled,
             )
             // Adaptive模式按钮：仅当设置中启用Adaptive模式时显示
             if (adaptiveModeEnabled) {
@@ -82,7 +86,8 @@ fun AncSwitch(
                     isSelected = ancStatus == NoiseControlMode.ADAPTIVE,
                     onClick = { onAncModeChange(NoiseControlMode.ADAPTIVE) },
                     modifier = Modifier.weight(1f),
-                    compact = compact
+                    compact = compact,
+                    enabled = enabled,
                 )
             }
             AncButton(
@@ -92,7 +97,8 @@ fun AncSwitch(
                 isSelected = ancStatus == NoiseControlMode.TRANSPARENCY,
                 onClick = { onAncModeChange(NoiseControlMode.TRANSPARENCY) },
                 modifier = Modifier.weight(1f),
-                compact = compact
+                compact = compact,
+                enabled = enabled,
             )
             AncButton(
                 offIconRes = R.drawable.ic_closeanc_off,
@@ -101,7 +107,8 @@ fun AncSwitch(
                 isSelected = ancStatus == NoiseControlMode.OFF,
                 onClick = { onAncModeChange(NoiseControlMode.OFF) },
                 modifier = Modifier.weight(1f),
-                compact = compact
+                compact = compact,
+                enabled = enabled,
             )
         }
 
@@ -133,6 +140,7 @@ fun AncSwitch(
                 selectedTabIndex = modes.indexOf(ancStatus).takeIf { it >= 0 } ?: 0,
                 onTabSelected = { onAncModeChange(modes[it]) },
                 compact = compact,
+                enabled = enabled,
             )
         }
 
@@ -146,6 +154,7 @@ fun AncSwitch(
                 selectedTabIndex = if (transparencyVocalEnhancement) 1 else 0,
                 onTabSelected = { onTransparencyVocalEnhancementChange(it == 1) },
                 compact = compact,
+                enabled = enabled,
             )
         }
     }
@@ -157,6 +166,7 @@ private fun NoiseControlTabs(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     compact: Boolean,
+    enabled: Boolean,
 ) {
     Box(
         modifier = Modifier
@@ -165,14 +175,24 @@ private fun NoiseControlTabs(
             .padding(top = if (compact) 8.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        AppearanceTabs(
-            tabs = tabs,
-            selectedIndex = selectedTabIndex,
-            onSelect = onTabSelected,
-            modifier = Modifier.widthIn(max = if (compact) 288.dp else 392.dp).fillMaxWidth(),
-            height = if (compact) 38.dp else 45.dp,
-            inTopBar = false,
-        )
+        val height = if (compact) 38.dp else 45.dp
+        val tabsModifier = Modifier.widthIn(max = if (compact) 288.dp else 392.dp).fillMaxWidth()
+        if (enabled) {
+            AppearanceTabs(
+                tabs = tabs,
+                selectedIndex = selectedTabIndex,
+                onSelect = onTabSelected,
+                modifier = tabsModifier,
+                height = height,
+                inTopBar = false,
+            )
+        } else {
+            Row(tabsModifier.heightIn(min = height), verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEach { label ->
+                    Text(label, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                }
+            }
+        }
     }
 }
 
@@ -184,13 +204,14 @@ private fun AncButton(
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    enabled: Boolean,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val boxSize = if (compact) 40.dp else 60.dp
 
     val textColor by animateColorAsState(
-        targetValue = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackground,
+        targetValue = if (enabled && isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackground,
         animationSpec = tween(ANIM_DURATION),
         label = "anc_text_color"
     )
@@ -198,15 +219,15 @@ private fun AncButton(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .pressable(interactionSource = interactionSource, indication = SinkFeedback())
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .then(if (enabled) Modifier.pressable(interactionSource = interactionSource, indication = SinkFeedback()) else Modifier)
+            .clickable(enabled = enabled, interactionSource = interactionSource, indication = null, onClick = onClick)
     ) {
         Box(
             modifier = Modifier.size(boxSize),
             contentAlignment = Alignment.Center
         ) {
             Crossfade(
-                targetState = isSelected,
+                targetState = enabled && isSelected,
                 animationSpec = tween(ANIM_DURATION),
                 label = "anc_icon"
             ) { selected ->

@@ -11,12 +11,17 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import moe.chenxy.oppopods.BuildConfig
+import moe.chenxy.oppopods.bluetooth.earphoneProfiles
+import moe.chenxy.oppopods.bluetooth.isOppoEarphoneName
+import moe.chenxy.oppopods.bluetooth.queryConnectedEarphones
 import moe.chenxy.oppopods.pods.RfcommController
 import moe.chenxy.oppopods.utils.SystemApisUtils.setIconVisibility
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.OppoPodsAction
 
 object HeadsetStateDispatcher : HookContext() {
     private var appRequestReceiverRegistered = false
+    private var checkedExistingConnection = false
+    private var hasAppConnectionRequest = false
 
     override fun onHook() {
         runCatching {
@@ -44,10 +49,14 @@ object HeadsetStateDispatcher : HookContext() {
                 val statusBarManager = context.getSystemService("statusbar") as StatusBarManager
                 if (currState == BluetoothHeadset.STATE_CONNECTED) {
                     statusBarManager.setIconVisibility("wireless_headset", true)
-                    RfcommController.connectPod(context, device, prefs)
+                    if (!RfcommController.isTrackingPod(device)) {
+                        RfcommController.connectPod(context, device, prefs)
+                    }
                 } else if (currState == BluetoothHeadset.STATE_DISCONNECTING || currState == BluetoothHeadset.STATE_DISCONNECTED) {
                     statusBarManager.setIconVisibility("wireless_headset", false)
-                    RfcommController.disconnectedPod(context, device)
+                    if (RfcommController.isTrackingPod(device)) {
+                        RfcommController.disconnectedPod(context, device)
+                    }
                 }
             }
         }
@@ -61,6 +70,7 @@ object HeadsetStateDispatcher : HookContext() {
                 when (intent?.action) {
                     OppoPodsAction.ACTION_PODS_UI_INIT,
                     OppoPodsAction.ACTION_REFRESH_STATUS -> {
+                        if (!checkedExistingConnection) discoverExistingConnection(context)
                         context.sendBroadcast(Intent(OppoPodsAction.ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE).apply {
                             setPackage(BuildConfig.APPLICATION_ID)
                             addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
@@ -68,13 +78,19 @@ object HeadsetStateDispatcher : HookContext() {
                     }
                     OppoPodsAction.ACTION_CONNECT_POD_REQUEST -> {
                         val device = intent.getParcelableExtra("device", BluetoothDevice::class.java) ?: return
+                        hasAppConnectionRequest = true
+                        checkedExistingConnection = true
                         Log.d("OppoPods", "connect request from app device=${device.name}/${device.address}")
                         RfcommController.connectPod(context, device, prefs, appRequested = true)
                     }
                     OppoPodsAction.ACTION_DISCONNECT_POD_REQUEST -> {
                         val device = intent.getParcelableExtra("device", BluetoothDevice::class.java) ?: return
+                        hasAppConnectionRequest = true
+                        checkedExistingConnection = true
                         Log.d("OppoPods", "disconnect request from app device=${device.name}/${device.address}")
-                        RfcommController.disconnectedPod(context, device)
+                        if (RfcommController.isTrackingPod(device)) {
+                            RfcommController.disconnectedPod(context, device)
+                        }
                     }
                 }
             }
@@ -87,12 +103,19 @@ object HeadsetStateDispatcher : HookContext() {
         appRequestReceiverRegistered = true
     }
 
-    /**
-     * Detect OPPO earphones by checking if the device name contains "oppo" (case insensitive).
-     */
-    @SuppressLint("MissingPermission")
-    fun isOppoPod(device: BluetoothDevice): Boolean {
-        val name = device.name ?: return false
-        return name.contains("oppo", ignoreCase = true)
+    private fun discoverExistingConnection(context: Context) {
+        val requestedProfiles = earphoneProfiles.map { profile ->
+            queryConnectedEarphones(context, profile) { devices ->
+                if (!hasAppConnectionRequest && !RfcommController.isTrackingPod()) {
+                    devices.firstOrNull(::isOppoPod)?.let { device ->
+                        RfcommController.connectPod(context, device, prefs, appRequested = true)
+                    }
+                }
+            }
+        }
+        checkedExistingConnection = requestedProfiles.any { it }
     }
+
+    @SuppressLint("MissingPermission")
+    fun isOppoPod(device: BluetoothDevice): Boolean = isOppoEarphoneName(device.name)
 }

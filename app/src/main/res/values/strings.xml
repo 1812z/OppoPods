@@ -75,6 +75,13 @@
     <string name="batt_left_pod">Left</string>
     <string name="batt_right_pod">Right</string>
     <string name="waiting_for_pod">Waiting for OPPO Earphones Connection...</string>
+    <string name="my_devices">My devices</string>
+    <string name="my_devices_empty">No earphones found? Tap + in the top right to add one manually</string>
+    <string name="add_earphone">Add earphones</string>
+    <string name="earphone_disconnected">Disconnected</string>
+    <string name="earphone_disconnect">Disconnect</string>
+    <string name="earphone_battery_percentage">%1$d%%</string>
+    <string name="earphone_battery_unknown">—</string>
     <string name="select_device">Select Bluetooth Device</string>
     <string name="no_paired_devices">No paired devices found</string>
     <string name="bluetooth_disabled">Please enable Bluetooth</string>

@@ -76,6 +76,11 @@
     <string name="batt_left_pod">左</string>
     <string name="batt_right_pod">右</string>
     <string name="waiting_for_pod">等待 OPPO 耳机连接...</string>
+    <string name="my_devices">我的设备</string>
+    <string name="my_devices_empty">没有发现耳机？点击右上角 + 号手动添加</string>
+    <string name="add_earphone">添加耳机</string>
+    <string name="earphone_disconnected">已断开</string>
+    <string name="earphone_disconnect">断开</string>
     <string name="select_device">选择蓝牙设备</string>
     <string name="no_paired_devices">未找到已配对的设备</string>
     <string name="bluetooth_disabled">请开启蓝牙</string>

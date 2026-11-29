@@ -54,6 +54,8 @@ object RfcommController {
     @Volatile
     private var socket: BluetoothSocket? = null
     @Volatile
+    private var socketWithBattery: BluetoothSocket? = null
+    @Volatile
     private var calibrationEngine: CalibrationEngine? = null
     private val writeLock = Any()
     private var mContext: Context? = null
@@ -246,7 +248,7 @@ object RfcommController {
                 changeUIDualDeviceConnectionStatus(currentDualDeviceConnection)
                 changeUIHiResStatus(currentHiRes)
                 calibrationEngine?.let { broadcastCalibrationState(it.state.value) }
-                if (::mDevice.isInitialized && isConnected) {
+                if (::mDevice.isInitialized && currentConnectionState() == "connected") {
                     sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
                         this.putExtra("address", mDevice.address)
                         this.putExtra("device_name", mDevice.name ?: cachedDeviceName)
@@ -363,7 +365,7 @@ object RfcommController {
     }
 
     private fun currentConnectionState(): String = when {
-        isConnected && socket != null && ::currentBatteryParams.isInitialized -> "connected"
+        isConnected && socket != null && socket === socketWithBattery -> "connected"
         connectionJob?.isActive == true || reconnectPending -> "connecting"
         isConnected && socket != null -> "connecting"
         else -> "disconnected"
@@ -487,7 +489,9 @@ object RfcommController {
         val batteryParams = BatteryParams(left, right, case)
         currentBatteryParams = batteryParams
 
-        if (shouldShowToast) {
+        val activeSocket = socket
+        if (activeSocket != null && socketWithBattery !== activeSocket) {
+            socketWithBattery = activeSocket
             changeUIConnectionState("connected")
             sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
                 putExtra("address", mDevice.address)
@@ -495,6 +499,8 @@ object RfcommController {
                 putExtra("product_id", currentProductId)
                 putExtra("artwork_color", artworkColor ?: -1)
             }
+        }
+        if (shouldShowToast) {
             sendExternalPodsStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
                 putExtra("device_name", mDevice.name ?: cachedDeviceName)
                 putExtra("product_id", currentProductId)
@@ -549,6 +555,9 @@ object RfcommController {
         return device.createRfcommSocketToServiceRecord(OPPO_RFCOMM_UUID)
     }
 
+    fun isTrackingPod(device: BluetoothDevice? = null): Boolean =
+        isConnected && (device == null || (::mDevice.isInitialized && mDevice.address == device.address))
+
     fun connectPod(context: Context, device: BluetoothDevice, prefs: SharedPreferences, appRequested: Boolean = false) {
         connectionJob?.cancel()
         reconnectJob?.cancel()
@@ -558,6 +567,10 @@ object RfcommController {
         mDevice = device
         mPrefs = prefs
         cachedDeviceName = device.name ?: ""
+        mShowedConnectedToast = false
+        currentBatteryParams = BatteryParams()
+        lastKnownCaseBattery = 0
+        lastKnownCaseCharging = false
         currentProductId = null
         artworkColor = null
         artworkConnectedAt = System.currentTimeMillis()
@@ -810,6 +823,7 @@ object RfcommController {
         readerJob = null
         val previousSocket = socket
         socket = null
+        socketWithBattery = null
         calibrationEngine?.let { engine ->
             calibrationEngine = null
             engine.dispose()

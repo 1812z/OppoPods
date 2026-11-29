@@ -40,17 +40,17 @@ internal fun MoreEarphoneFeaturesPage(
             SmallTitle(text = stringResource(R.string.earphone_hearing_tools))
             AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp)) {
                 if (capability.fitDetection) {
-                    EarphoneFeatureLink(R.string.fit_detection_title, R.string.fit_detection_summary, onOpenFitTest)
+                    EarphoneFeatureLink(R.string.fit_detection_title, R.string.fit_detection_summary, onOpen = onOpenFitTest)
                 }
                 if (capability.hearingEnhancement) {
-                    EarphoneFeatureLink(R.string.hearing_title, R.string.hearing_summary, onOpenHearing)
+                    EarphoneFeatureLink(R.string.hearing_title, R.string.hearing_summary, onOpen = onOpenHearing)
                 }
             }
         }
         if (onOpenAudio != null) {
             SmallTitle(text = stringResource(R.string.earphone_audio_parameters))
             AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp)) {
-                EarphoneFeatureLink(R.string.a2dp_settings_title, R.string.a2dp_settings_summary, onOpenAudio)
+                EarphoneFeatureLink(R.string.a2dp_settings_title, R.string.a2dp_settings_summary, onOpen = onOpenAudio)
             }
         }
         SmallTitle(text = stringResource(R.string.earphone_artwork_group))
