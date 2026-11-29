@@ -33,7 +33,17 @@ internal data class A2dpStatus(
     val requestedCodecId: String? = null,
     val requestedChannel: Int = 0,
     val leAudio: LeAudioStatus? = null,
+    val routedTransport: MediaTransport? = null,
+    val hasMediaRoute: Boolean = false,
 )
+
+internal fun A2dpStatus.activeMediaTransport(): MediaTransport? = when {
+    routedTransport != null -> routedTransport
+    hasMediaRoute -> null
+    active && leAudio?.active != true -> MediaTransport.A2DP
+    !active && leAudio?.active == true -> MediaTransport.LE_AUDIO
+    else -> null
+}
 
 @Serializable
 internal data class A2dpCodecOption(val id: String, val name: String?, val formats: List<A2dpFormatCapability>)

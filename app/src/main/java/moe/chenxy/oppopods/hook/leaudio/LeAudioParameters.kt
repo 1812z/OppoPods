@@ -27,7 +27,7 @@ internal class LeAudioParameters(
         val active: Boolean,
     )
 
-    fun read(device: BluetoothDevice): LeAudioStatus? {
+    fun read(device: BluetoothDevice, mediaAddresses: List<String>): LeAudioStatus? {
         val group = resolveGroup(device) ?: return null
         val status = callMethod(group.service, "getCodecStatus", group.id)
         val output = callMethod(status, "getOutputCodecConfig")
@@ -41,6 +41,16 @@ internal class LeAudioParameters(
                 MediaTransport.entries.firstOrNull { value -> value.profile == preferences?.getInt(OUTPUT_PROFILE) }
             }.getOrNull()
         }
+        val canApply = group.active && group.connected && output != null && capabilities.isNotEmpty() &&
+            !inCall(group) && (input == null || input.int("getCodecType") == codecType) &&
+            newCodecBuilder != null && group.supportsCodecWrite()
+        val routedForMedia = mediaAddresses.any { address ->
+            address.isNotBlank() && (
+                address.equals(group.main.address, ignoreCase = true) ||
+                    group.members.any { it.address.equals(address, ignoreCase = true) } ||
+                    addresses?.classicDevice(group.adapter, address)?.address.equals(group.main.address, ignoreCase = true)
+            )
+        }
         return LeAudioStatus(
             connected = group.connected,
             active = group.active,
@@ -48,9 +58,8 @@ internal class LeAudioParameters(
             codecName = output?.let { callMethod(it, "getCodecName") as? String },
             codecType = codecType,
             selectable = capabilities,
-            canApply = group.active && group.connected && !inCall(group) && output != null &&
-                (input == null || input.int("getCodecType") == codecType) &&
-                capabilities.isNotEmpty() && newCodecBuilder != null && group.supportsCodecWrite(),
+            canApply = canApply,
+            routedForMedia = routedForMedia,
             preferredTransport = preferred,
             canSwitchTransport = transportDevice != null,
         )

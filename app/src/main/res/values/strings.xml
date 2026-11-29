@@ -339,6 +339,7 @@
     <string name="bluetooth_audio_frame_10">10 ms</string>
     <string name="bluetooth_audio_octets">%1$d bytes/frame</string>
     <string name="bluetooth_audio_octets_input">Bytes per frame (%1$s, blank for automatic)</string>
+    <string name="bluetooth_audio_no_selectable_config">The system reports the current format but provides no editable configurations</string>
     <string name="bluetooth_audio_le_disconnected">No LE Audio connection</string>
     <string name="bluetooth_audio_le_inactive">This earphone group is not the active LE Audio output</string>
     <string name="bluetooth_audio_le_active">Current LE Audio output</string>

@@ -44,6 +44,7 @@ import moe.chenxy.oppopods.bluetooth.EXTRA_A2DP_STATUS
 import moe.chenxy.oppopods.bluetooth.LeAudioFormat
 import moe.chenxy.oppopods.bluetooth.LeAudioStatus
 import moe.chenxy.oppopods.bluetooth.MediaTransport
+import moe.chenxy.oppopods.bluetooth.activeMediaTransport
 import moe.chenxy.oppopods.bluetooth.leAudioRatesHz
 import moe.chenxy.oppopods.config.A2dpPreference
 import moe.chenxy.oppopods.config.A2dpPreferences
@@ -159,11 +160,7 @@ internal fun A2dpParametersPage(
 
     val status = snapshot
     val le = status?.leAudio
-    val activeTransport = when {
-        le?.active == true && !status.active -> MediaTransport.LE_AUDIO
-        status?.active == true && le?.active != true -> MediaTransport.A2DP
-        else -> null
-    }
+    val activeTransport = status?.activeMediaTransport()
     LaunchedEffect(status, pending, acknowledged) {
         val command = pending ?: return@LaunchedEffect
         if (!acknowledged || receivedAt < command.id) return@LaunchedEffect
@@ -186,8 +183,9 @@ internal fun A2dpParametersPage(
                 title = stringResource(R.string.bluetooth_audio_active_route),
                 summary = activeTransport?.let { transportLabel(it) }
                     ?: stringResource(
-                        if (status?.active == true && le?.active == true) R.string.bluetooth_audio_both_active
-                        else R.string.a2dp_unknown
+                        if (status?.hasMediaRoute != true && status?.active == true && le?.active == true) {
+                            R.string.bluetooth_audio_both_active
+                        } else R.string.a2dp_unknown
                     ),
             )
             if (le?.canSwitchTransport == true) {
@@ -212,6 +210,7 @@ internal fun A2dpParametersPage(
 
         A2dpControls(
             status = status,
+            showControls = activeTransport == MediaTransport.A2DP,
             timedOut = timedOut,
             saved = savedA2dp,
             draft = a2dpDraft,
@@ -225,6 +224,7 @@ internal fun A2dpParametersPage(
         )
         LeAudioControls(
             status = le,
+            showControls = activeTransport == MediaTransport.LE_AUDIO,
             waitingForStatus = status == null && !timedOut,
             timedOut = timedOut,
             draft = leDraft,
@@ -252,6 +252,7 @@ internal fun A2dpParametersPage(
 @Composable
 private fun A2dpControls(
     status: A2dpStatus?,
+    showControls: Boolean,
     timedOut: Boolean,
     saved: A2dpPreference,
     draft: A2dpPreference,
@@ -291,6 +292,10 @@ private fun A2dpControls(
                 ).joinToString(" · ")
             },
         )
+        if (!showControls) return@AppearanceCard
+        if (options.isEmpty() && saved.followsSystem && current != null) {
+            BasicComponent(title = stringResource(R.string.bluetooth_audio_no_selectable_config))
+        }
         if (options.isNotEmpty() || !saved.followsSystem) {
             if (draft != saved) {
                 BasicComponent(title = stringResource(R.string.bluetooth_audio_draft))
@@ -344,6 +349,7 @@ private fun A2dpControls(
 @Composable
 private fun LeAudioControls(
     status: LeAudioStatus?,
+    showControls: Boolean,
     waitingForStatus: Boolean,
     timedOut: Boolean,
     draft: LeAudioFormat,
@@ -358,7 +364,6 @@ private fun LeAudioControls(
     val capabilities = status?.selectable.orEmpty()
     val octets = if (octetsText.isEmpty()) 0 else octetsText.toIntOrNull() ?: -1
     val request = draft.copy(octets = octets)
-    val canEdit = status?.canApply == true && canSend
     val stateLabel = when {
         timedOut -> R.string.a2dp_state_unavailable
         waitingForStatus -> R.string.a2dp_state_waiting
@@ -382,26 +387,28 @@ private fun LeAudioControls(
                 ).joinToString(" · ")
             },
         )
-        if (capabilities.isNotEmpty()) {
+        if (!showControls) return@AppearanceCard
+
+        if (status?.canApply == true && capabilities.isNotEmpty()) {
             AudioFlagDropdown(
                 R.string.a2dp_target_rate,
                 leAudioRatesHz.indices.map { 1 shl it }.filter { rate -> capabilities.any { it.supports(draft.copy(rate = rate)) } },
-                draft.rate, canEdit, { leRateLabel(it) },
+                draft.rate, canSend, { leRateLabel(it) },
             ) { updateDraft(draft.copy(rate = it)) }
             AudioFlagDropdown(
                 R.string.a2dp_target_bits,
                 listOf(1, 2, 8).filter { bits -> capabilities.any { it.supports(draft.copy(bits = bits)) } },
-                draft.bits, canEdit, { leBitDepthLabel(it) },
+                draft.bits, canSend, { leBitDepthLabel(it) },
             ) { updateDraft(draft.copy(bits = it)) }
             AudioFlagDropdown(
                 R.string.bluetooth_audio_channels,
                 listOf(1, 2).filter { channels -> capabilities.any { it.supports(draft.copy(channels = channels)) } },
-                draft.channels, canEdit, { channelLabel(it) },
+                draft.channels, canSend, { channelLabel(it) },
             ) { updateDraft(draft.copy(channels = it)) }
             AudioFlagDropdown(
                 R.string.bluetooth_audio_frame_duration,
                 listOf(1, 2).filter { duration -> capabilities.any { it.supports(draft.copy(frameDuration = duration)) } },
-                draft.frameDuration, canEdit, { frameLabel(it) },
+                draft.frameDuration, canSend, { frameLabel(it) },
             ) { updateDraft(draft.copy(frameDuration = it)) }
 
             val ranges = capabilities.filter { it.supports(draft) && it.minOctets > 0 && it.minOctets <= it.maxOctets }
@@ -412,7 +419,7 @@ private fun LeAudioControls(
                     value = octetsText,
                     onValueChange = { value -> if (value.length <= 5 && value.all { it in '0'..'9' }) updateOctets(value) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    enabled = canEdit,
+                    enabled = canSend,
                     label = stringResource(R.string.bluetooth_audio_octets_input, rangeLabel),
                     singleLine = true,
                     useLabelAsPlaceholder = true,
@@ -421,7 +428,7 @@ private fun LeAudioControls(
             BasicComponent(
                 title = stringResource(R.string.a2dp_apply_now),
                 insideMargin = AppearanceItemMargin,
-                enabled = canEdit && request != LeAudioFormat() && capabilities.any { it.supports(request) },
+                enabled = canSend && request != LeAudioFormat() && capabilities.any { it.supports(request) },
                 onClick = { onApply(request) },
             )
         }

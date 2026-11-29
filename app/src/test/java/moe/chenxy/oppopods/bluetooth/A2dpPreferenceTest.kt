@@ -101,4 +101,26 @@ class A2dpPreferenceTest {
         assertTrue(requested.copy(octets = 0).matches(requested))
         assertFalse(requested.matches(requested.copy(octets = 90)))
     }
+
+    @Test
+    fun mediaRouteSelectsOnlyOneEditorEvenWhenBothProfilesReportActive() {
+        val bothProfilesActive = A2dpStatus(
+            state = A2dpLockState.SYSTEM,
+            active = true,
+            leAudio = LeAudioStatus(connected = true, active = true),
+        )
+        assertEquals(
+            MediaTransport.LE_AUDIO,
+            bothProfilesActive.copy(hasMediaRoute = true, routedTransport = MediaTransport.LE_AUDIO)
+                .activeMediaTransport(),
+        )
+        assertEquals(
+            MediaTransport.A2DP,
+            bothProfilesActive.copy(hasMediaRoute = true, routedTransport = MediaTransport.A2DP)
+                .activeMediaTransport(),
+        )
+        assertNull(bothProfilesActive.activeMediaTransport())
+        assertNull(bothProfilesActive.copy(hasMediaRoute = true).activeMediaTransport())
+        assertEquals(MediaTransport.LE_AUDIO, bothProfilesActive.copy(active = false).activeMediaTransport())
+    }
 }

@@ -34,6 +34,8 @@ import moe.chenxy.oppopods.artwork.EarphonePref
 import moe.chenxy.oppopods.artwork.ui.rememberArtworkPainter
 import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceCard
+import moe.chenxy.oppopods.ui.components.CodecBadge
+import moe.chenxy.oppopods.ui.components.rememberActiveCodec
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.PodParams
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -94,6 +96,7 @@ internal fun MyDevicesPage(
         items(devices, key = { it.address }) { device ->
             val connected = device.address.equals(connectedAddress, ignoreCase = true)
             val connecting = device.address.equals(connectingAddress, ignoreCase = true)
+            val activeCodec = rememberActiveCodec(connectedAddress.takeIf { connected && hasPermission })
             AppearanceCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
@@ -117,13 +120,20 @@ internal fun MyDevicesPage(
                             colorFilter = if (connected) null else grayscale,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = device.name.ifBlank { stringResource(R.string.unknown_device) },
-                                color = MiuixTheme.colorScheme.onSurface,
-                                style = MiuixTheme.textStyles.headline1,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = device.name.ifBlank { stringResource(R.string.unknown_device) },
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    style = MiuixTheme.textStyles.headline1,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                activeCodec?.let { CodecBadge(it) }
+                            }
                             if (connected) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),

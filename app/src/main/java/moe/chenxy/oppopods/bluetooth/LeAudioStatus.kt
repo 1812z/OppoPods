@@ -53,6 +53,7 @@ internal data class LeAudioStatus(
     val codecType: Int? = null,
     val selectable: List<LeAudioCapability> = emptyList(),
     val canApply: Boolean = false,
+    val routedForMedia: Boolean = false,
     val preferredTransport: MediaTransport? = null,
     val canSwitchTransport: Boolean = false,
 )

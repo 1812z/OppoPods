@@ -10,6 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -31,6 +34,7 @@ import moe.chenxy.oppopods.bluetooth.AudioParameterResult
 import moe.chenxy.oppopods.bluetooth.EXTRA_AUDIO_PARAMETER_COMMAND
 import moe.chenxy.oppopods.bluetooth.EXTRA_A2DP_ADDRESS
 import moe.chenxy.oppopods.bluetooth.EXTRA_A2DP_STATUS
+import moe.chenxy.oppopods.bluetooth.MediaTransport
 import moe.chenxy.oppopods.bluetooth.canApplyA2dpPreference
 import moe.chenxy.oppopods.bluetooth.supportsA2dpSampleRate
 import moe.chenxy.oppopods.config.A2dpPreference
@@ -463,13 +467,40 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
                 requestedChannel = profile?.channel ?: 0,
             )
         }
-        val leStatus = runCatching { remoteDevice(context, address)?.let(leAudio::read) }.onFailure {
+        val outputs = runCatching {
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            context.getSystemService(AudioManager::class.java)?.getAudioDevicesForAttributes(attributes).orEmpty()
+        }.getOrDefault(emptyList())
+        val leOutputs = outputs.filter {
+            it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER
+        }.map { it.address }
+        val leStatus = runCatching { remoteDevice(context, address)?.let { leAudio.read(it, leOutputs) } }.onFailure {
             Log.w(TAG, "LE Audio status read failed", it)
         }.getOrNull()
+        val a2dpRouted = outputs.any {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && it.address.equals(address, ignoreCase = true)
+        }
+        val leRouted = leStatus?.routedForMedia == true
+        val routedTransport = when {
+            a2dpRouted && !leRouted -> MediaTransport.A2DP
+            leRouted && !a2dpRouted -> MediaTransport.LE_AUDIO
+            else -> null
+        }
+        val hasMediaRoute = outputs.isNotEmpty() && outputs.none {
+            it.address.isBlank() && (it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+        }
         context.sendBroadcast(Intent(ACTION_A2DP_STATUS).apply {
             setPackage(BuildConfig.APPLICATION_ID)
             putExtra(EXTRA_A2DP_ADDRESS, address)
-            putExtra(EXTRA_A2DP_STATUS, Json.encodeToString(snapshot.copy(leAudio = leStatus)))
+            putExtra(
+                EXTRA_A2DP_STATUS,
+                Json.encodeToString(snapshot.copy(
+                    leAudio = leStatus,
+                    routedTransport = routedTransport,
+                    hasMediaRoute = hasMediaRoute,
+                )),
+            )
         })
     }
 

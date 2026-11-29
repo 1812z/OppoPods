@@ -338,6 +338,7 @@
     <string name="bluetooth_audio_frame_10">10 ms</string>
     <string name="bluetooth_audio_octets">%1$d 字节/帧</string>
     <string name="bluetooth_audio_octets_input">每帧字节数（%1$s，留空为自动）</string>
+    <string name="bluetooth_audio_no_selectable_config">系统已报告当前参数，但未提供可修改的参数组合</string>
     <string name="bluetooth_audio_le_disconnected">这副耳机当前未连接 LE Audio</string>
     <string name="bluetooth_audio_le_inactive">这副耳机当前未作为 LE Audio 媒体输出</string>
     <string name="bluetooth_audio_le_active">当前 LE Audio 输出参数</string>
