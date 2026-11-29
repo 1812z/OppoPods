@@ -1,25 +1,25 @@
 [versions]
-agp = "9.1.1"
+agp = "9.5.3"
 focusApi = "1.4"
-kotlin = "2.4.20"
+kotlin = "2.4.21"
 ksp = "2.3.6"
 coreKtx = "1.19.1"
 androidx-activity-compose = "1.13.0"
-composeBom = "2026.09.00"
+composeBom = "2026.11.01"
 kotlinxSerializationJson = "1.11.0"
 libxposedApi = "102.0.0"
 libxposedService = "102.0.0"
-miuix = "0.9.5-beta04"
+miuix = "v0.9.5-rc02"
 miuixNav = "0.9.4"
-filament = "1.77.3"
+filament = "1.81.0"
 junit = "4.13.2"
-json = "20240303"
+json = "20260814"
 
 [plugins]
 agp-app = { id = "com.android.application", version.ref = "agp" }
 agp-lib = { id = "com.android.library", version.ref = "agp" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
-lsplugin-apksign = { id = "org.lsposed.lsplugin.apksign", version = "1.4" }
+lsplugin-apksign = { id = "org.lsposed.lsplugin.apksign", version = "1.5" }
 lsplugin-resopt = { id = "org.lsposed.lsplugin.resopt", version = "1.6" }
 kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize" }

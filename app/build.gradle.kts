@@ -36,6 +36,7 @@ android {
             )
         }
         release {
+            ndk.abiFilters.add("arm64-v8a")
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
@@ -70,6 +71,15 @@ android {
             excludes += "**.properties"
             excludes += "**.bin"
             excludes += "kotlin-tooling-metadata.json"
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        if (variant.buildType == "release" || variant.buildType == "releaseFast") {
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
+            variant.packaging.jniLibs.useLegacyPackagingFromBundle.set(true)
         }
     }
 }
