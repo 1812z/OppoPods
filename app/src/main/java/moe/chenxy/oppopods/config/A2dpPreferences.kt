@@ -11,12 +11,15 @@ internal data class A2dpPreference(
     val rate: Int = 0,
     val revision: Long = 0,
     val bits: Int = 0,
+    val codecId: String? = null,
+    val channel: Int = 0,
 ) {
     val followsSystem: Boolean
-        get() = rate == 0 && bits == 0
+        get() = rate == 0 && bits == 0 && codecId == null && channel == 0
 
-    fun matches(currentRate: Int, currentBits: Int): Boolean =
-        (rate == 0 || rate == currentRate) && (bits == 0 || bits == currentBits)
+    fun matches(currentRate: Int, currentBits: Int, currentCodecId: String? = null, currentChannel: Int = 0): Boolean =
+        (rate == 0 || rate == currentRate) && (bits == 0 || bits == currentBits) &&
+            (codecId == null || codecId == currentCodecId) && (channel == 0 || channel == currentChannel)
 }
 
 internal object A2dpPreferences {
@@ -28,8 +31,10 @@ internal object A2dpPreferences {
     const val BITS_16 = 1 shl 0
     const val BITS_24 = 1 shl 1
     const val BITS_32 = 1 shl 2
-    val rates = listOf(1, RATE_48_KHZ, 4, 8, RATE_192_KHZ)
-    val bitDepths = listOf(BITS_16, BITS_24)
+    val rates = listOf(1, RATE_48_KHZ, 4, 8, 16, RATE_192_KHZ)
+    val bitDepths = listOf(BITS_16, BITS_24, BITS_32)
+    val channelModes = listOf(1, 2)
+    private val codecKey = Regex("(?:extended|legacy):-?[0-9]{1,20}")
     private val macAddress = Regex("(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 
     fun addressKey(address: String): String? =
@@ -45,7 +50,9 @@ internal object A2dpPreferences {
                 addressKey(address) == address && preference.isValid() && !preference.followsSystem
             }
 
-    private fun A2dpPreference.isValid() = (rate == 0 || rate in rates) && (bits == 0 || bits in bitDepths)
+    private fun A2dpPreference.isValid() =
+        (rate == 0 || rate in rates) && (bits == 0 || bits in bitDepths) &&
+            (channel == 0 || channel in channelModes) && (codecId == null || codecKey.matches(codecId))
 
     @Synchronized
     fun update(prefs: SharedPreferences, service: XposedService?, address: String, preference: A2dpPreference) {

@@ -4,6 +4,7 @@ import moe.chenxy.oppopods.config.A2dpPreference
 import moe.chenxy.oppopods.config.A2dpPreferences
 import moe.chenxy.oppopods.config.A2dpPreferences.BITS_16
 import moe.chenxy.oppopods.config.A2dpPreferences.BITS_24
+import moe.chenxy.oppopods.config.A2dpPreferences.BITS_32
 import moe.chenxy.oppopods.config.A2dpPreferences.RATE_48_KHZ
 import moe.chenxy.oppopods.config.A2dpPreferences.RATE_192_KHZ
 import org.junit.Assert.assertEquals
@@ -42,7 +43,11 @@ class A2dpPreferenceTest {
             "00:11:22:33:44:CC":{"bits":4},"00:11:22:33:44:DD":{}}"""
         val profiles = A2dpPreferences.decode(data)
         assertEquals(
-            mapOf(target to A2dpPreference(rate = RATE_192_KHZ, bits = BITS_24), other to A2dpPreference(bits = BITS_16)),
+            mapOf(
+                target to A2dpPreference(rate = RATE_192_KHZ, bits = BITS_24),
+                other to A2dpPreference(bits = BITS_16),
+                "00:11:22:33:44:CC" to A2dpPreference(bits = BITS_32),
+            ),
             profiles,
         )
         val bitDepthOnly = profiles.getValue(other)
@@ -72,5 +77,28 @@ class A2dpPreferenceTest {
         assertFalse(supportsA2dpSampleRate(capabilities, RATE_192_KHZ))
         assertFalse(supportsA2dpSampleRate(capabilities, 3))
         assertFalse(supportsA2dpSampleRate(capabilities, 0))
+    }
+
+    @Test
+    fun explicitA2dpCodecAndChannelAreRequiredForConfirmation() {
+        val preference = A2dpPreference(codecId = "legacy:1", channel = 2)
+        assertFalse(preference.followsSystem)
+        assertFalse(preference.matches(2, 1, "legacy:0", 2))
+        assertFalse(preference.matches(2, 1, "legacy:1", 1))
+        assertTrue(preference.matches(2, 1, "legacy:1", 2))
+    }
+
+    @Test
+    fun lc3RequiresOneCompatibleFormatIncludingFrameSizeAndDuration() {
+        val low = LeAudioCapability(LeAudioFormat(rate = 16, channels = 1, frameDuration = 2), 30, 60)
+        val high = LeAudioCapability(LeAudioFormat(rate = 128, channels = 2, frameDuration = 1), 80, 120)
+        val choices = listOf(low, high)
+        val requested = LeAudioFormat(rate = 128, channels = 2, frameDuration = 1, octets = 100)
+        assertTrue(choices.any { it.supports(requested) })
+        assertFalse(choices.any { it.supports(requested.copy(octets = 50)) })
+        assertFalse(choices.any { it.supports(requested.copy(frameDuration = 2)) })
+        assertFalse(choices.any { it.supports(requested.copy(rate = 128 or 16)) })
+        assertTrue(requested.copy(octets = 0).matches(requested))
+        assertFalse(requested.matches(requested.copy(octets = 90)))
     }
 }

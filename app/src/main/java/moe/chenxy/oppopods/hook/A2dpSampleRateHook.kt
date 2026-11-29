@@ -1,7 +1,9 @@
 package moe.chenxy.oppopods.hook
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,19 +14,29 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import java.lang.reflect.Method
+import java.util.Optional
 import kotlinx.serialization.json.Json
 import moe.chenxy.oppopods.BuildConfig
 import moe.chenxy.oppopods.bluetooth.ACTION_A2DP_STATUS
+import moe.chenxy.oppopods.bluetooth.ACTION_AUDIO_PARAMETER_RESULT
+import moe.chenxy.oppopods.bluetooth.ACTION_CHANGE_AUDIO_PARAMETERS
 import moe.chenxy.oppopods.bluetooth.ACTION_QUERY_A2DP_STATUS
+import moe.chenxy.oppopods.bluetooth.A2dpCodecOption
 import moe.chenxy.oppopods.bluetooth.A2dpFormatCapability
 import moe.chenxy.oppopods.bluetooth.A2dpLockState
 import moe.chenxy.oppopods.bluetooth.A2dpStatus
+import moe.chenxy.oppopods.bluetooth.AudioParameterCommand
+import moe.chenxy.oppopods.bluetooth.AudioParameterReply
+import moe.chenxy.oppopods.bluetooth.AudioParameterResult
+import moe.chenxy.oppopods.bluetooth.EXTRA_AUDIO_PARAMETER_COMMAND
 import moe.chenxy.oppopods.bluetooth.EXTRA_A2DP_ADDRESS
 import moe.chenxy.oppopods.bluetooth.EXTRA_A2DP_STATUS
 import moe.chenxy.oppopods.bluetooth.canApplyA2dpPreference
 import moe.chenxy.oppopods.bluetooth.supportsA2dpSampleRate
 import moe.chenxy.oppopods.config.A2dpPreference
 import moe.chenxy.oppopods.config.A2dpPreferences
+import moe.chenxy.oppopods.hook.leaudio.LeAudioAddressLookup
+import moe.chenxy.oppopods.hook.leaudio.LeAudioParameters
 
 internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : HookContext() {
     private class Session {
@@ -44,15 +56,26 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
             canApplyA2dpPreference(address, active?.address, connected.map { it.address }, sharing)
     }
 
+    private data class SelectableCodec(
+        val id: String,
+        val name: String?,
+        val config: Any,
+        val format: A2dpFormatCapability,
+    )
+
     private data class Codec(
         val current: Any,
+        val id: String,
         val name: String?,
         val rate: Int,
         val bits: Int,
         val channel: Int,
-        val formats: List<A2dpFormatCapability>,
+        val selectable: List<SelectableCodec>,
         val hasVendorScanMode: Boolean,
     ) {
+        fun options(target: String): List<SelectableCodec> = selectable.filter { it.id == target }
+
+        val formats = options(id).map { it.format }.filter { channel == 0 || (it.channels and channel) != 0 }
         val supportedRates = formats.fold(0) { mask, format -> mask or format.rates }
         val supportedBits = formats.fold(0) { mask, format -> mask or format.bits }
     }
@@ -64,20 +87,31 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
 
     // Bluetooth callbacks hand off to this worker before accessing service state or preferences.
     private var service: Any? = null
+    private var adapter: Any? = null
+    private val adapterGetter by lazy {
+        listOf("deprecatedGetAdapterService", "getAdapterService").firstNotNullOfOrNull { name ->
+            runCatching { findMethod(ADAPTER_SERVICE, name) }.getOrNull()
+        }
+    }
+    private val leAudio by lazy {
+        val addressLookup = runCatching { LeAudioAddressLookup(findClass(ADAPTER_SERVICE)) }.getOrNull()
+        val builder = runCatching {
+            findClass("android.bluetooth.BluetoothLeAudioCodecConfig" + '$' + "Builder").getDeclaredConstructor()
+        }.getOrNull()
+        val dualMode = runCatching { findMethod("com.android.bluetooth.Utils", "isDualModeAudioEnabled") }.getOrNull()
+        LeAudioParameters(::adapterService, addressLookup, builder?.let { { it.newInstance() } }) {
+            dualMode?.invoke(null) == true
+        }
+    }
     private var profiles = emptyMap<String, A2dpPreference>()
     private val sessions = mutableMapOf<String, Session>()
 
     override fun onHook() {
-        val a2dp = runCatching { findClass(SERVICE) }.getOrElse {
-            Log.w(TAG, "A2DP service unavailable", it)
-            return
-        }
-        val codecClass = runCatching { findClass("android.bluetooth.BluetoothCodecConfig") }.getOrElse {
-            Log.w(TAG, "Bluetooth codec config unavailable", it)
-            return
-        }
-        val preferenceMethod = a2dp.declaredMethods.firstOrNull {
-            it.name == "setCodecConfigPreference" && it.parameterCount == 2 &&
+        val a2dp = runCatching { findClass(SERVICE) }
+            .onFailure { Log.w(TAG, "A2DP service unavailable", it) }.getOrNull()
+        val codecClass = runCatching { findClass("android.bluetooth.BluetoothCodecConfig") }.getOrNull()
+        val preferenceMethod = a2dp?.declaredMethods?.firstOrNull {
+            codecClass != null && it.name == "setCodecConfigPreference" && it.parameterCount == 2 &&
                 it.parameterTypes[0] == BluetoothDevice::class.java &&
                 (it.parameterTypes[1] == codecClass || it.parameterTypes[1].componentType == codecClass)
         }
@@ -91,12 +125,16 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         worker.post { refreshProfiles() }
 
         runCatching {
-            hookAfter(findMethod("com.android.bluetooth.btservice.AdapterService", "onCreate")) {
-                val context = (instance as? Context)?.applicationContext ?: return@hookAfter
-                worker.post { registerStatusReceiver(context) }
+            hookAfter(findMethod(ADAPTER_SERVICE, "onCreate")) {
+                val source = instance as? Context ?: return@hookAfter
+                worker.post {
+                    adapter = source
+                    registerStatusReceiver(source.applicationContext ?: source)
+                }
             }
         }.onFailure { Log.w(TAG, "A2DP status receiver hook unavailable", it) }
 
+        if (a2dp == null) return
         hookEvent("handleConnectionStateChanged", 3) { address, args ->
             if (args[1] != args[2]) {
                 clearSession(address)
@@ -182,7 +220,7 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
     }
 
     private fun check(address: String, session: Session) {
-        val source = service ?: return
+        val source = a2dpService() ?: return
         val profile = profiles[address] ?: return
         if (session.attempts >= MAX_ATTEMPTS) return
         runCatching {
@@ -221,7 +259,14 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         if (session.attempts < MAX_ATTEMPTS) schedule(address, VERIFY_DELAY)
     }
 
-    private fun activeAddress() = (callMethod(service, "getActiveDevice") as? BluetoothDevice)?.address
+    private fun adapterService(): Any? = runCatching { adapterGetter?.invoke(null) }.getOrNull() ?: adapter
+
+    private fun a2dpService(): Any? = service ?: runCatching {
+        val source = callMethod(adapterService(), "getA2dpService")
+        if (source is Optional<*>) source.orElse(null) else source
+    }.getOrNull()
+
+    private fun activeAddress() = (callMethod(a2dpService(), "getActiveDevice") as? BluetoothDevice)?.address
 
     private fun readRoute(source: Any): Route {
         val connected = (callMethod(source, "getConnectedDevices") as List<*>).filterIsInstance<BluetoothDevice>()
@@ -237,75 +282,102 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
         val status = callMethod(source, "getCodecStatus", device) ?: return null
         val current = callMethod(status, "getCodecConfig") ?: return null
         val capabilities = (callMethod(status, "getCodecsSelectableCapabilities") as? List<*>).orEmpty()
-        val bits = int(current, "getBitsPerSample")
-        val channel = int(current, "getChannelMode")
-        val formats = capabilities.filterNotNull().mapNotNull { candidate ->
-            if (!sameCodec(candidate, current)) return@mapNotNull null
-            if (channel != 0 && (int(candidate, "getChannelMode") and channel) == 0) return@mapNotNull null
-            A2dpFormatCapability(int(candidate, "getSampleRate"), int(candidate, "getBitsPerSample"))
+        val selectable = capabilities.filterNotNull().map { config ->
+            SelectableCodec(
+                id = codecId(config),
+                name = codecName(config),
+                config = config,
+                format = A2dpFormatCapability(
+                    int(config, "getSampleRate"), int(config, "getBitsPerSample"), int(config, "getChannelMode"),
+                ),
+            )
         }
-        // HyperOS routes these aptX Adaptive requests to its shared Bluetooth scan controller.
-        val hasVendorScanMode = int(current, "getCodecType") == 7 &&
-            (callMethod(current, "getCodecSpecific4") as Long) > 0
-        return Codec(current, codecName(current), int(current, "getSampleRate"), bits, channel, formats, hasVendorScanMode)
+        // HyperOS uses these aptX Adaptive values as commands to its scan controller.
+        val vendorScan = int(current, "getCodecType") == 7 &&
+            (callMethod(current, "getCodecSpecific4") as? Number)?.toLong()?.let { it > 0 } == true
+        return Codec(
+            current, codecId(current), codecName(current), int(current, "getSampleRate"),
+            int(current, "getBitsPerSample"), int(current, "getChannelMode"), selectable, vendorScan,
+        )
     }
 
-    private fun Codec?.preferenceState(profile: A2dpPreference): A2dpLockState = when {
-        this == null -> A2dpLockState.WAITING
-        profile.matches(rate, bits) -> A2dpLockState.LOCKED
-        hasVendorScanMode -> A2dpLockState.UNSUPPORTED
-        formats.isEmpty() -> A2dpLockState.WAITING
-        profile.rate != 0 && !supportsA2dpSampleRate(supportedRates, profile.rate) -> A2dpLockState.UNSUPPORTED_RATE
-        profile.bits != 0 && (supportedBits and profile.bits) == 0 -> A2dpLockState.UNSUPPORTED_BITS
-        formats.none { it.supports(profile.rate, profile.bits) } -> A2dpLockState.UNSUPPORTED_COMBINATION
-        else -> A2dpLockState.APPLYING
-    }
-
-    private fun sameCodec(first: Any, second: Any): Boolean {
-        val firstType = extendedType(first)
-        val secondType = extendedType(second)
-        return if (firstType != null || secondType != null) firstType == secondType
-        else int(first, "getCodecType") == int(second, "getCodecType")
+    private fun Codec?.preferenceState(profile: A2dpPreference): A2dpLockState {
+        if (this == null) return A2dpLockState.WAITING
+        if (profile.matches(rate, bits, id, channel)) return A2dpLockState.LOCKED
+        if (selectable.isEmpty()) return A2dpLockState.WAITING
+        val target = profile.codecId ?: id
+        if (target == id && hasVendorScanMode) return A2dpLockState.UNSUPPORTED
+        val options = options(target)
+        if (options.isEmpty()) return A2dpLockState.UNSUPPORTED
+        val requestedChannel = profile.channel.takeIf { it != 0 } ?: if (target == id) channel else 0
+        if (options.none { it.format.supports(profile.rate, 0, 0) }) return A2dpLockState.UNSUPPORTED_RATE
+        if (options.none { it.format.supports(0, profile.bits, 0) }) return A2dpLockState.UNSUPPORTED_BITS
+        if (options.none { it.format.supports(profile.rate, profile.bits, requestedChannel) }) {
+            return A2dpLockState.UNSUPPORTED_COMBINATION
+        }
+        return A2dpLockState.APPLYING
     }
 
     private fun extendedType(codec: Any) = runCatching { callMethod(codec, "getExtendedCodecType") }.getOrNull()
 
-    private fun codecName(codec: Any): String? = runCatching {
-        (callMethod(extendedType(codec), "getCodecName") as? String)
-            ?: (codec.javaClass.getMethod("getCodecName", Int::class.javaPrimitiveType)
-                .invoke(null, int(codec, "getCodecType")) as? String)
-    }.getOrNull()
+    private fun codecId(codec: Any): String {
+        val id = runCatching { callMethod(extendedType(codec), "getCodecId") as? Number }.getOrNull()
+        return if (id != null) "extended:${id.toLong()}" else "legacy:${int(codec, "getCodecType")}"
+    }
+
+    private fun codecName(codec: Any): String? =
+        runCatching { callMethod(extendedType(codec), "getCodecName") as? String }.getOrNull()
+            ?: runCatching { callMethod(codec, "getCodecName") as? String }.getOrNull()
+            ?: runCatching {
+                codec.javaClass.getMethod("getCodecName", Int::class.javaPrimitiveType)
+                    .invoke(null, int(codec, "getCodecType")) as? String
+            }.getOrNull()
 
     private fun int(codec: Any, getter: String) = callMethod(codec, getter) as Int
 
     private fun buildPreference(codec: Codec, profile: A2dpPreference): Any {
-        val current = codec.current
-        val builderClass = findClass("android.bluetooth.BluetoothCodecConfig\$Builder")
+        val target = profile.codecId ?: codec.id
+        val sameCodec = target == codec.id
+        val channel = profile.channel.takeIf { it != 0 } ?: if (sameCodec) codec.channel else 0
+        val config = if (sameCodec) codec.current else codec.options(target).first {
+            it.format.supports(profile.rate, profile.bits, channel)
+        }.config
+        val builderClass = findClass("android.bluetooth.BluetoothCodecConfig" + '$' + "Builder")
         val builder = builderClass.getDeclaredConstructor().newInstance()
-        val type = extendedType(current)
+        val type = extendedType(config)
         if (type != null) {
             callMethod(builder, "setExtendedCodecType", type)
         } else {
-            callMethod(builder, "setCodecType", int(current, "getCodecType"))
+            callMethod(builder, "setCodecType", int(config, "getCodecType"))
         }
-        callMethod(builder, "setCodecPriority", int(current, "getCodecPriority"))
-        // An unset field lets the Bluetooth stack choose that part of the audio format.
+        val priority = if (profile.codecId != null) 1_000_000 else int(config, "getCodecPriority")
+        callMethod(builder, "setCodecPriority", priority)
         callMethod(builder, "setSampleRate", profile.rate)
         callMethod(builder, "setBitsPerSample", profile.bits)
-        callMethod(builder, "setChannelMode", codec.channel)
-        for (index in 1..4) {
-            callMethod(builder, "setCodecSpecific$index", callMethod(current, "getCodecSpecific$index"))
+        callMethod(builder, "setChannelMode", channel)
+        if (sameCodec) {
+            for (index in 1..4) {
+                callMethod(builder, "setCodecSpecific$index", callMethod(config, "getCodecSpecific$index"))
+            }
         }
         val request = requireNotNull(callMethod(builder, "build"))
-        val encoderFormat = runCatching { callMethod(current, "getEncoderFormat") as? Int }.getOrNull()
-        if (encoderFormat != null) callMethod(request, "setEncoderFormat", encoderFormat)
+        if (sameCodec) {
+            val encoderFormat = runCatching { callMethod(config, "getEncoderFormat") as? Int }.getOrNull()
+            if (encoderFormat != null) callMethod(request, "setEncoderFormat", encoderFormat)
+        }
         return request
     }
 
     private fun status(address: String): A2dpStatus {
         val profile = profiles[address] ?: A2dpPreference()
-        val disconnected = A2dpStatus(A2dpLockState.DISCONNECTED, requestedRate = profile.rate, requestedBits = profile.bits)
-        val source = service ?: return disconnected
+        val disconnected = A2dpStatus(
+            A2dpLockState.DISCONNECTED,
+            requestedRate = profile.rate,
+            requestedBits = profile.bits,
+            requestedCodecId = profile.codecId,
+            requestedChannel = profile.channel,
+        )
+        val source = a2dpService() ?: return disconnected
         val route = readRoute(source)
         val device = route.connected.firstOrNull { it.address == address } ?: return disconnected
         val codec = readCodec(source, device)
@@ -330,8 +402,20 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
             requestedRate = profile.rate,
             supportedBits = codec?.supportedBits ?: 0,
             requestedBits = profile.bits,
+            codecId = codec?.id,
+            codecs = codec?.selectable.orEmpty().groupBy { it.id }.map { (id, options) ->
+                A2dpCodecOption(id, options.first().name, options.map { it.format }.distinct())
+            },
+            active = route.active?.address == address,
+            canApply = ::setPreference.isInitialized && route.allows(address),
+            requestedCodecId = profile.codecId,
+            requestedChannel = profile.channel,
         )
     }
+
+    @SuppressLint("MissingPermission")
+    private fun remoteDevice(context: Context, address: String): BluetoothDevice? =
+        context.getSystemService(BluetoothManager::class.java)?.adapter?.getRemoteDevice(address)
 
     private fun registerStatusReceiver(context: Context) {
         if (receiverRegistered) return
@@ -339,28 +423,70 @@ internal class A2dpSampleRateHook(private val audioPrefs: SharedPreferences) : H
             context.registerReceiver(object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
                     val address = intent.getStringExtra(EXTRA_A2DP_ADDRESS)?.let(A2dpPreferences::addressKey) ?: return
-                    val snapshot = runCatching { status(address) }.getOrElse {
-                        Log.w(TAG, "A2DP status read failed", it)
-                        val profile = profiles[address]
-                        A2dpStatus(
-                            A2dpLockState.UNAVAILABLE,
-                            requestedRate = profile?.rate ?: 0,
-                            requestedBits = profile?.bits ?: 0,
-                        )
+                    when (intent.action) {
+                        ACTION_QUERY_A2DP_STATUS -> sendStatus(context, address)
+                        ACTION_CHANGE_AUDIO_PARAMETERS -> {
+                            val appUid = runCatching { context.packageManager.getPackageUid(BuildConfig.APPLICATION_ID, 0) }
+                                .getOrNull() ?: return
+                            if (sentFromUid != appUid || sentFromPackage != BuildConfig.APPLICATION_ID) return
+                            val payload = intent.getStringExtra(EXTRA_AUDIO_PARAMETER_COMMAND) ?: return
+                            val command = runCatching { Json.decodeFromString<AudioParameterCommand>(payload) }.getOrNull()
+                                ?: return
+                            val result = runCatching { applyCommand(context, address, command) }.getOrElse {
+                                Log.w(TAG, "Bluetooth audio request failed", it)
+                                AudioParameterResult.FAILED
+                            }
+                            context.sendBroadcast(Intent(ACTION_AUDIO_PARAMETER_RESULT).apply {
+                                setPackage(BuildConfig.APPLICATION_ID)
+                                putExtra(EXTRA_A2DP_ADDRESS, address)
+                                putExtra(EXTRA_AUDIO_PARAMETER_COMMAND, Json.encodeToString(AudioParameterReply(command.id, result)))
+                            })
+                        }
                     }
-                    context.sendBroadcast(Intent(ACTION_A2DP_STATUS).apply {
-                        setPackage(BuildConfig.APPLICATION_ID)
-                        putExtra(EXTRA_A2DP_ADDRESS, address)
-                        putExtra(EXTRA_A2DP_STATUS, Json.encodeToString(snapshot))
-                    })
                 }
-            }, IntentFilter(ACTION_QUERY_A2DP_STATUS), Manifest.permission.BLUETOOTH_CONNECT, worker, Context.RECEIVER_EXPORTED)
+            }, IntentFilter(ACTION_QUERY_A2DP_STATUS).apply {
+                addAction(ACTION_CHANGE_AUDIO_PARAMETERS)
+            }, Manifest.permission.BLUETOOTH_CONNECT, worker, Context.RECEIVER_EXPORTED)
             receiverRegistered = true
         }.onFailure { Log.w(TAG, "A2DP status receiver unavailable", it) }
     }
 
+    private fun sendStatus(context: Context, address: String) {
+        val snapshot = runCatching { status(address) }.getOrElse {
+            Log.w(TAG, "A2DP status read failed", it)
+            val profile = profiles[address]
+            A2dpStatus(
+                A2dpLockState.UNAVAILABLE,
+                requestedRate = profile?.rate ?: 0,
+                requestedBits = profile?.bits ?: 0,
+                requestedCodecId = profile?.codecId,
+                requestedChannel = profile?.channel ?: 0,
+            )
+        }
+        val leStatus = runCatching { remoteDevice(context, address)?.let(leAudio::read) }.onFailure {
+            Log.w(TAG, "LE Audio status read failed", it)
+        }.getOrNull()
+        context.sendBroadcast(Intent(ACTION_A2DP_STATUS).apply {
+            setPackage(BuildConfig.APPLICATION_ID)
+            putExtra(EXTRA_A2DP_ADDRESS, address)
+            putExtra(EXTRA_A2DP_STATUS, Json.encodeToString(snapshot.copy(leAudio = leStatus)))
+        })
+    }
+
+    private fun applyCommand(context: Context, address: String, command: AudioParameterCommand): AudioParameterResult {
+        if ((command.output == null) == (command.transport == null)) return AudioParameterResult.UNSUPPORTED
+        val device = remoteDevice(context, address) ?: return AudioParameterResult.UNAVAILABLE
+        return if (command.output != null) {
+            val codecType = command.outputCodecType ?: return AudioParameterResult.UNSUPPORTED
+            leAudio.apply(device, codecType, command.output)
+        } else {
+            leAudio.switchTransport(device, requireNotNull(command.transport))
+        }
+    }
+
     private companion object {
         const val TAG = "OppoPods-A2dp"
+        const val ADAPTER_SERVICE = "com.android.bluetooth.btservice.AdapterService"
         const val SERVICE = "com.android.bluetooth.a2dp.A2dpService"
         const val MAX_ATTEMPTS = 5
         const val VERIFY_DELAY = 1_600L

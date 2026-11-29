@@ -26,12 +26,24 @@ internal data class A2dpStatus(
     val requestedRate: Int = 0,
     val supportedBits: Int = 0,
     val requestedBits: Int = 0,
+    val codecId: String? = null,
+    val codecs: List<A2dpCodecOption> = emptyList(),
+    val active: Boolean = false,
+    val canApply: Boolean = false,
+    val requestedCodecId: String? = null,
+    val requestedChannel: Int = 0,
+    val leAudio: LeAudioStatus? = null,
 )
 
-internal data class A2dpFormatCapability(val rates: Int, val bits: Int) {
-    fun supports(rate: Int, depth: Int): Boolean =
+@Serializable
+internal data class A2dpCodecOption(val id: String, val name: String?, val formats: List<A2dpFormatCapability>)
+
+@Serializable
+internal data class A2dpFormatCapability(val rates: Int, val bits: Int, val channels: Int = 0) {
+    fun supports(rate: Int, depth: Int, channel: Int = 0): Boolean =
         (rate == 0 || supportsA2dpSampleRate(rates, rate)) &&
-            (depth == 0 || (bits and depth) != 0)
+            (depth == 0 || (bits and depth) != 0) &&
+            (channel == 0 || (channels and channel) != 0)
 }
 
 internal fun canApplyA2dpPreference(
