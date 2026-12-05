@@ -21,7 +21,11 @@ internal class LeAudioAddressLookup(adapterType: Class<*>) {
         findClassic.call(adapter, address) as? BluetoothDevice
 
     fun leDevices(adapter: Any?, address: String): List<BluetoothDevice> =
-        (findLe.call(adapter, address) as? Collection<*>)?.filterIsInstance<BluetoothDevice>().orEmpty()
+        when (val raw = findLe.call(adapter, address)) {
+            is Array<*> -> raw.filterIsInstance<BluetoothDevice>()
+            is Collection<*> -> raw.filterIsInstance<BluetoothDevice>()
+            else -> emptyList()
+        }
 
     private fun Method?.call(adapter: Any?, address: String): Any? =
         if (this == null || adapter == null) null else runCatching { invoke(adapter, address) }.getOrNull()

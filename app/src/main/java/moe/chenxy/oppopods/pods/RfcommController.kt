@@ -1815,7 +1815,7 @@ object RfcommController {
         }, BluetoothProfile.HEADSET)
 
         for (route in routes) {
-            if (route.type == MediaRoute2Info.TYPE_BLUETOOTH_A2DP && route.name == device!!.name) {
+            if ((route.type == MediaRoute2Info.TYPE_BLUETOOTH_A2DP || route.type == MediaRoute2Info.TYPE_BLE_HEADSET) && route.name == device!!.name) {
                 Log.d(TAG, "found bt route $route")
                 mediaRouter.transferTo(route)
             }
