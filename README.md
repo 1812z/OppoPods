@@ -84,6 +84,7 @@
 - [Miuix](https://github.com/YuKongA/miuix) — HyperOS 风格 Compose UI 组件
 - [OPPOPods](https://github.com/Leaf-lsgtky/OppoPods) - by Leaf-lsgtky
 - [OPPOLeaConnect](https://github.com/Leaf-lsgtky/OPPOLeaConnect) — LE Audio 连接、策略修复与双耳稳定性实现参考（GPL-3.0）
+- [EncoDeck](https://github.com/TIANLI0/EncoDeck) — OPPO 查找耳机的[协议资料](https://github.com/TIANLI0/EncoDeck/blob/57495136ce77ccd6051e978f8c85c14850dccd43/docs/PROTOCOL_FINDINGS.md#L177)（GPL-3.0-only）
 
 ### 许可证
 

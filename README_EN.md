@@ -75,6 +75,7 @@ This port restores the connection/stability path, but does not yet include the r
 - [Miuix](https://github.com/YuKongA/miuix) — HyperOS-style Compose UI components
 - [OPPOPods](https://github.com/Leaf-lsgtky/OppoPods) - by Leaf-lsgtky
 - [OPPOLeaConnect](https://github.com/Leaf-lsgtky/OPPOLeaConnect) — reference for LE Audio connection, policy repair and earbud stability (GPL-3.0)
+- [EncoDeck](https://github.com/TIANLI0/EncoDeck) — [Protocol reference](https://github.com/TIANLI0/EncoDeck/blob/57495136ce77ccd6051e978f8c85c14850dccd43/docs/PROTOCOL_FINDINGS.md#L177) for OPPO Find Earbuds (GPL-3.0-only)
 
 ### License
 
