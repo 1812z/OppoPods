@@ -20,6 +20,7 @@ data class DeviceCapabilities(
     val hiResLossless: Boolean = false,
     val spatialHiResMutex: Boolean = false,
     val calibration: CalibrationCapability = CalibrationCapability(),
+    val findEarbudsSupported: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable
@@ -76,5 +77,6 @@ fun detectDeviceCapabilities(
         hiResLossless = detected?.hiResLossless == true,
         spatialHiResMutex = detected?.spatialHiResMutex == true,
         calibration = detected?.calibration ?: CalibrationCapability(),
+        findEarbudsSupported = detected?.findEarbudsSupported == true,
     )
 }

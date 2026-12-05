@@ -24,6 +24,13 @@
     <string name="milink_card_features_summary">Add supported features to the interconnect card</string>
     <string name="spatial_audio">Spatial Audio</string>
     <string name="spatial_sound">Spatial Sound</string>
+    <string name="find_earbuds">Find earbuds</string>
+    <string name="find_earbuds_play">Play sound</string>
+    <string name="find_earbuds_starting">Starting sound…</string>
+    <string name="find_earbuds_stop">Stop sound</string>
+    <string name="find_earbuds_stopping">Stopping sound…</string>
+    <string name="find_earbuds_warning">The earbuds will play a loud sound. Remove them from your ears before continuing.</string>
+    <string name="find_earbuds_failed">Couldn’t control the earbud sound. Try again.</string>
     <string name="dual_device_connection">Dual-device connection</string>
     <string name="spatial_audio_summary">Choose the spatial audio mode</string>
     <string name="spatial_audio_fixed">Fixed</string>

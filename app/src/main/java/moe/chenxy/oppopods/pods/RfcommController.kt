@@ -69,6 +69,8 @@ object RfcommController {
     private var socketWithBattery: BluetoothSocket? = null
     @Volatile
     private var calibrationEngine: CalibrationEngine? = null
+    @Volatile
+    private var findEarbudsController: FindEarbudsController? = null
     private val writeLock = Any()
     private var mContext: Context? = null
     lateinit var mDevice: BluetoothDevice
@@ -282,6 +284,9 @@ object RfcommController {
                 changeUIEqPreset(currentEqPreset)
                 changeUIDualDeviceConnectionStatus(currentDualDeviceConnection)
                 changeUIHiResStatus(currentHiRes)
+                if (::mDevice.isInitialized) {
+                    broadcastFindEarbudsState(mDevice.address, findEarbudsController?.state ?: FindEarbudsState.IDLE)
+                }
                 calibrationEngine?.let { broadcastCalibrationState(it.state.value) }
                 if (::mDevice.isInitialized && currentConnectionState() == "connected") {
                     sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_CONNECTED) {
@@ -356,6 +361,14 @@ object RfcommController {
                     )
                 }.getOrDefault(emptyList())
                 entries.firstOrNull()?.let(::deleteEqPreset)
+            }
+            OppoPodsAction.ACTION_FIND_EARBUDS_SET -> {
+                val address = intent.getStringExtra("address")
+                if (::mDevice.isInitialized && mDevice.address.equals(address, ignoreCase = true) &&
+                    currentConnectionState() == "connected" && currentCapabilities().findEarbudsSupported
+                ) {
+                    findEarbudsController?.setRinging(intent.getBooleanExtra("ring", false))
+                }
             }
             OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET -> {
                 val enabled = intent.getBooleanExtra("enabled", false)
@@ -708,6 +721,7 @@ object RfcommController {
                 this.addAction(OppoPodsAction.ACTION_EQ_PRESET_SAVE)
                 this.addAction(OppoPodsAction.ACTION_EQ_PRESET_DELETE)
                 this.addAction(OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET)
+                this.addAction(OppoPodsAction.ACTION_FIND_EARBUDS_SET)
                 this.addAction(OppoPodsAction.ACTION_HI_RES_SET)
                 this.addAction(OppoPodsAction.ACTION_CYCLE_ANC)
                 this.addAction(OppoPodsAction.ACTION_CONFIG_CHANGED)
@@ -863,6 +877,13 @@ object RfcommController {
                         if (socket === newSocket) broadcastCalibrationState(state, address)
                     },
                 )
+                val finder = FindEarbudsController(
+                    send = { packet -> writePacket(newSocket, packet) },
+                    onStateChanged = { state, failed ->
+                        if (socket === newSocket) broadcastFindEarbudsState(address, state, failed)
+                    },
+                )
+                findEarbudsController = finder
                 calibrationEngine = engine
                 broadcastCalibrationState(engine.state.value, address)
                 reconnectAttempts.set(0)
@@ -871,7 +892,7 @@ object RfcommController {
                 RfcommLog.i(mContext, TAG, "connected uuid=$OPPO_RFCOMM_UUID")
                 changeUIConnectionState("connecting")
 
-                startPacketReader(session, engine)
+                startPacketReader(session, engine, finder)
 
                 delay(300)
                 sendPacketSafe(OppoPackets.buildHandshake(), expectedSocket = newSocket)
@@ -950,6 +971,8 @@ object RfcommController {
         socket = null
         spatialAudioSession = null
         socketWithBattery = null
+        findEarbudsController?.close()
+        findEarbudsController = null
         calibrationEngine?.let { engine ->
             calibrationEngine = null
             engine.dispose()
@@ -960,7 +983,11 @@ object RfcommController {
         } catch (_: IOException) {}
     }
 
-    private fun startPacketReader(session: SpatialAudioSession, engine: CalibrationEngine) {
+    private fun startPacketReader(
+        session: SpatialAudioSession,
+        engine: CalibrationEngine,
+        finder: FindEarbudsController,
+    ) {
         val activeSocket = session.socket
         readerJob?.cancel()
         readerJob = CoroutineScope(Dispatchers.IO).launch {
@@ -974,12 +1001,13 @@ object RfcommController {
                         for (packet in framer.append(buffer, bytesRead)) {
                             if (socket !== activeSocket) break
                             RfcommLog.d(mContext, "RFCOMM/RX", packet.toHexString(HexFormat.UpperCase))
+                            finder.onPacket(packet)
                             engine.onPacket(packet)
                             if (CalibrationProtocol.isCalibrationEvent(packet)) continue
                             // The existing parsers read the command and payload at fixed offsets.
                             val legacyPacket = if (packet[1].toInt() and 0x80 == 0) packet
                                 else byteArrayOf(packet[0], 0) + packet.copyOfRange(3, packet.size)
-                            handleOppoPacket(legacyPacket, session)
+                            handleOppoPacket(legacyPacket, session, finder)
                         }
                     } else if (bytesRead == -1) {
                         Log.d(TAG, "RFCOMM stream ended")
@@ -999,7 +1027,7 @@ object RfcommController {
     }
 
     @OptIn(ExperimentalStdlibApi::class)
-    private fun handleOppoPacket(packet: ByteArray, session: SpatialAudioSession) {
+    private fun handleOppoPacket(packet: ByteArray, session: SpatialAudioSession, finder: FindEarbudsController) {
         Log.v(TAG, "Received: ${packet.toHexString(HexFormat.UpperCase)}")
 
         RemoteCapabilityParser.supportsHeadsetSpatialType(packet)?.let { supported ->
@@ -1106,6 +1134,7 @@ object RfcommController {
             Log.d(TAG, "Wear status received: $wearResult")
             val previousWearStatus = currentWearStatus
             currentWearStatus = mergeWearStatus(currentWearStatus, wearResult)
+            finder.onWearStatus(currentWearStatus)
             updateWearAudioOutput(previousWearStatus, currentWearStatus)
             changeUIWearStatus(currentWearStatus)
             showIslandForWearStatusChange(previousWearStatus, currentWearStatus)
@@ -1345,6 +1374,14 @@ object RfcommController {
         cachedDeviceName = ""
         mContext = null
         MediaControl.mContext = null
+    }
+
+    private fun broadcastFindEarbudsState(address: String, state: FindEarbudsState, failed: Boolean = false) {
+        sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_FIND_EARBUDS_STATE) {
+            putExtra("address", address)
+            putExtra("state", state.name)
+            putExtra("failed", failed)
+        }
     }
 
     private fun broadcastCalibrationState(state: CalibrationState?, address: String = mDevice.address) {

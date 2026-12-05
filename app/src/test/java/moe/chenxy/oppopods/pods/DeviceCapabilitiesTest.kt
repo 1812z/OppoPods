@@ -59,6 +59,18 @@ class DeviceCapabilitiesTest {
     }
 
     @Test
+    fun `find earbuds recognizes both catalog flags`() {
+        assertTrue(capabilities("OPPO Enco X4").findEarbudsSupported)
+        for (flag in listOf("heyFindDevice", "findDevice")) {
+            val entry = JSONObject().put("function", JSONObject().put(flag, 1))
+            assertTrue(DeviceModelRegistry.parse(entry).findEarbudsSupported)
+            entry.getJSONObject("function").put(flag, 0)
+            assertFalse(DeviceModelRegistry.parse(entry).findEarbudsSupported)
+        }
+        assertFalse(DeviceModelRegistry.parse(JSONObject()).findEarbudsSupported)
+    }
+
+    @Test
     fun `Enco X4 exposes calibration audio and equalizer capabilities`() {
         val x4 = capabilities("OPPO Enco X4")
         assertTrue(x4.adaptiveSupported)

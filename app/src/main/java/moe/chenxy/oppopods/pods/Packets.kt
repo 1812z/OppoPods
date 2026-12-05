@@ -27,6 +27,9 @@ object OppoPackets {
         return packet
     }
 
+    fun buildFindEarbuds(ring: Boolean): ByteArray =
+        buildPacket(Cmd.FIND_EARBUDS, payload = byteArrayOf(if (ring) 1 else 0))
+
     fun buildQueryProductId(): ByteArray = buildPacket(Cmd.QUERY_PRODUCT_ID)
 
     fun buildHandshake(): ByteArray = buildPacket(Cmd.HANDSHAKE)
@@ -206,6 +209,7 @@ object SpatialAudioMode {
 
 /** Protocol command codes. */
 object Cmd {
+    const val FIND_EARBUDS = 0x0400
     /** Query product id (getRemotePID). */
     const val QUERY_PRODUCT_ID = 0x0103
     /** Product id response. */

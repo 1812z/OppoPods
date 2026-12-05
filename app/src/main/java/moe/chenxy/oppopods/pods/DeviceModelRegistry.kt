@@ -108,6 +108,7 @@ object DeviceModelRegistry {
             dualDeviceSupported = flagOn(function, "multiDevicesConnect") ||
                 (function?.optJSONArray("multiConnectFunctions")?.length() ?: 0) > 0,
             customEqSupported = flagOn(function, "customEqualizer"),
+            findEarbudsSupported = flagOn(function, "heyFindDevice") || flagOn(function, "findDevice"),
             calibration = CalibrationCapability(
                 fitDetection = flagOn(function, "fitDetection"),
                 hearingEnhancement = flagOn(function, "hearingEnhancement") ||
@@ -230,4 +231,5 @@ data class ModelCapabilities(
     val hiResSupported: Boolean = false,
     val hiResLossless: Boolean = false,
     val spatialHiResMutex: Boolean = false,
+    val findEarbudsSupported: Boolean = false,
 )

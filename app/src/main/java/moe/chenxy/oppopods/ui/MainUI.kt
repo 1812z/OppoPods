@@ -66,6 +66,7 @@ import moe.chenxy.oppopods.artwork.PodArtworkDownload
 import moe.chenxy.oppopods.pods.NoiseControlMode
 import moe.chenxy.oppopods.pods.EqDevicePreset
 import moe.chenxy.oppopods.pods.WearState
+import moe.chenxy.oppopods.pods.FindEarbudsState
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.pods.detectDeviceCapabilities
 import moe.chenxy.oppopods.ui.pages.AboutPage
@@ -172,6 +173,7 @@ fun MainUI(
     val gameMode = remember { mutableStateOf(false) }
     val transparencyVocalEnhancement = remember { mutableStateOf(false) }
     val dualDeviceConnection = remember { mutableStateOf(false) }
+    var findEarbudsSnapshot by remember { mutableStateOf("" to FindEarbudsState.IDLE) }
     val hiRes = remember { mutableStateOf(false) }
     val tabs = remember { MainTab.entries.toList() }
     var selectedTab by rememberSaveable {
@@ -382,6 +384,7 @@ fun MainUI(
     fun markDisconnected(address: String?) {
         if (address == null || earphoneAddresses.same(connectedDeviceAddress, address)) {
             hookConnected.value = false
+            findEarbudsSnapshot = "" to FindEarbudsState.IDLE
         }
     }
 
@@ -447,6 +450,18 @@ fun MainUI(
 
                     OppoPodsAction.ACTION_PODS_DUAL_DEVICE_CONNECTION_CHANGED -> {
                         dualDeviceConnection.value = p1.getBooleanExtra("enabled", false)
+                    }
+
+                    OppoPodsAction.ACTION_PODS_FIND_EARBUDS_STATE -> {
+                        val address = p1.getStringExtra("address") ?: return
+                        val state = FindEarbudsState.entries.firstOrNull { it.name == p1.getStringExtra("state") }
+                            ?: return
+                        findEarbudsSnapshot = address to state
+                        if (p1.getBooleanExtra("failed", false) &&
+                            connectedDeviceAddress.equals(address, ignoreCase = true)
+                        ) {
+                            Toast.makeText(context, R.string.find_earbuds_failed, Toast.LENGTH_SHORT).show()
+                        }
                     }
 
                     OppoPodsAction.ACTION_PODS_HI_RES_CHANGED -> {
@@ -582,6 +597,7 @@ fun MainUI(
             addAction(OppoPodsAction.ACTION_PODS_EQ_PRESET_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_DUAL_DEVICE_CONNECTION_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_HI_RES_CHANGED)
+            addAction(OppoPodsAction.ACTION_PODS_FIND_EARBUDS_STATE)
             addAction(OppoPodsAction.ACTION_PODS_CONNECTED)
             addAction(OppoPodsAction.ACTION_PODS_ARTWORK_COLOR)
             addAction(OppoPodsAction.ACTION_PODS_CALIBRATION_STATE)
@@ -766,6 +782,17 @@ fun MainUI(
         }
     }
 
+    fun setFindEarbudsRinging(ring: Boolean) {
+        if (!detailConnected || connectedDeviceAddress.isBlank()) return
+        Intent(OppoPodsAction.ACTION_FIND_EARBUDS_SET).apply {
+            putExtra("address", connectedDeviceAddress)
+            putExtra("ring", ring)
+            setPackage("com.android.bluetooth")
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            context.sendBroadcast(this)
+        }
+    }
+
     fun setHiRes(enabled: Boolean) {
         hiRes.value = enabled
         Intent(OppoPodsAction.ACTION_HI_RES_SET).apply {
@@ -941,6 +968,10 @@ fun MainUI(
                 },
                 displayDualDeviceConnection = displayDualDeviceConnection,
                 onDualDeviceConnectionChange = { setDualDeviceConnection(it) },
+                findEarbudsState = findEarbudsSnapshot.second.takeIf {
+                    connectedDeviceAddress.equals(findEarbudsSnapshot.first, ignoreCase = true)
+                } ?: FindEarbudsState.IDLE,
+                onFindEarbudsChange = if (displayCapabilities.findEarbudsSupported) ::setFindEarbudsRinging else null,
                 displayHiRes = displayHiRes,
                 hiResSupported = displayCapabilities.hiResSupported,
                 hiResMutexWithSpatialAudio = displayCapabilities.spatialHiResMutex,

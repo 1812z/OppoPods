@@ -15,6 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,11 +35,15 @@ import moe.chenxy.oppopods.artwork.ui.EarphoneHeroArtwork
 import moe.chenxy.oppopods.ui.components.EarphoneFeatureLink
 import moe.chenxy.oppopods.config.ConfigManager
 import moe.chenxy.oppopods.pods.NoiseControlMode
+import moe.chenxy.oppopods.pods.FindEarbudsState
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.ui.components.AncSwitch
 import moe.chenxy.oppopods.ui.components.PodStatus
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
+import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceCard
+import moe.chenxy.oppopods.ui.components.AppearanceDialog
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -71,6 +78,8 @@ fun PodDetailPage(
     onSpatialAudioModeChange: (Int) -> Unit = {},
     dualDeviceConnection: Boolean = false,
     onDualDeviceConnectionChange: (Boolean) -> Unit = {},
+    findEarbudsState: FindEarbudsState = FindEarbudsState.IDLE,
+    onFindEarbudsChange: ((Boolean) -> Unit)? = null,
     hiResAudio: Boolean = false,
     hiResSupported: Boolean = false,
     hiResMutexWithSpatialAudio: Boolean = false,
@@ -144,6 +153,8 @@ fun PodDetailPage(
                     onSpatialAudioModeChange = onSpatialAudioModeChange,
                     dualDeviceConnection = dualDeviceConnection,
                     onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+                    findEarbudsState = findEarbudsState,
+                    onFindEarbudsChange = onFindEarbudsChange,
                     hiResAudio = hiResAudio,
                     hiResSupported = hiResSupported,
                     hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,
@@ -196,6 +207,8 @@ fun PodDetailPage(
             onSpatialAudioModeChange = onSpatialAudioModeChange,
             dualDeviceConnection = dualDeviceConnection,
             onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+            findEarbudsState = findEarbudsState,
+            onFindEarbudsChange = onFindEarbudsChange,
             hiResAudio = hiResAudio,
             hiResSupported = hiResSupported,
             hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,
@@ -228,6 +241,8 @@ private fun LazyListScope.podControlItems(
     onSpatialAudioModeChange: (Int) -> Unit,
     dualDeviceConnection: Boolean,
     onDualDeviceConnectionChange: (Boolean) -> Unit,
+    findEarbudsState: FindEarbudsState,
+    onFindEarbudsChange: ((Boolean) -> Unit)?,
     hiResAudio: Boolean,
     hiResSupported: Boolean,
     hiResMutexWithSpatialAudio: Boolean,
@@ -358,6 +373,9 @@ private fun LazyListScope.podControlItems(
                     onCheckedChange = onDualDeviceConnectionChange
                 )
             }
+            if (onFindEarbudsChange != null) {
+                FindEarbudsPreference(connected, findEarbudsState, onFindEarbudsChange)
+            }
         }
     }
     item {
@@ -367,6 +385,54 @@ private fun LazyListScope.podControlItems(
     }
     item {
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(bottomContentPadding))
+    }
+}
+
+@Composable
+private fun FindEarbudsPreference(
+    connected: Boolean,
+    state: FindEarbudsState,
+    onRingingChange: (Boolean) -> Unit,
+) {
+    var showConfirmation by remember(connected, state) { mutableStateOf(false) }
+    BasicComponent(
+        enabled = connected && (state == FindEarbudsState.IDLE || state == FindEarbudsState.RINGING),
+        title = stringResource(R.string.find_earbuds),
+        summary = stringResource(
+            when (state) {
+                FindEarbudsState.IDLE -> R.string.find_earbuds_play
+                FindEarbudsState.STARTING -> R.string.find_earbuds_starting
+                FindEarbudsState.RINGING -> R.string.find_earbuds_stop
+                FindEarbudsState.STOPPING -> R.string.find_earbuds_stopping
+            },
+        ),
+        onClick = {
+            if (state == FindEarbudsState.RINGING) onRingingChange(false)
+            if (state == FindEarbudsState.IDLE) showConfirmation = true
+        },
+    )
+    AppearanceDialog(
+        show = showConfirmation,
+        title = stringResource(R.string.find_earbuds),
+        summary = stringResource(R.string.find_earbuds_warning),
+        onDismissRequest = { showConfirmation = false },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AppearanceButton(
+                text = stringResource(R.string.cancel),
+                modifier = Modifier.weight(1f),
+                onClick = { showConfirmation = false },
+            )
+            AppearanceButton(
+                text = stringResource(R.string.find_earbuds_play),
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                onClick = {
+                    showConfirmation = false
+                    onRingingChange(true)
+                },
+            )
+        }
     }
 }
 

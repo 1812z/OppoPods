@@ -42,6 +42,7 @@ import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.artwork.EarphonePref
 import moe.chenxy.oppopods.bluetooth.EarphoneAddresses
 import moe.chenxy.oppopods.pods.NoiseControlMode
+import moe.chenxy.oppopods.pods.FindEarbudsState
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.ui.dialogs.RestartScope
 import moe.chenxy.oppopods.ui.dialogs.RestartScopeDialog
@@ -112,6 +113,8 @@ internal fun MainTabsScaffold(
     onOpenMoreFeatures: () -> Unit,
     displayDualDeviceConnection: Boolean,
     onDualDeviceConnectionChange: (Boolean) -> Unit,
+    findEarbudsState: FindEarbudsState,
+    onFindEarbudsChange: ((Boolean) -> Unit)?,
     displayHiRes: Boolean,
     hiResSupported: Boolean,
     hiResMutexWithSpatialAudio: Boolean,
@@ -250,6 +253,8 @@ internal fun MainTabsScaffold(
                         onOpenMoreFeatures = onOpenMoreFeatures,
                         displayDualDeviceConnection = displayDualDeviceConnection,
                         onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+                        findEarbudsState = findEarbudsState,
+                        onFindEarbudsChange = onFindEarbudsChange,
                         displayHiRes = displayHiRes,
                         hiResSupported = hiResSupported,
                         hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,
@@ -392,6 +397,8 @@ private fun EarphonesTabShell(
     onOpenMoreFeatures: () -> Unit,
     displayDualDeviceConnection: Boolean,
     onDualDeviceConnectionChange: (Boolean) -> Unit,
+    findEarbudsState: FindEarbudsState,
+    onFindEarbudsChange: ((Boolean) -> Unit)?,
     displayHiRes: Boolean,
     hiResSupported: Boolean,
     hiResMutexWithSpatialAudio: Boolean,
@@ -522,6 +529,8 @@ private fun EarphonesTabShell(
                     onOpenMoreFeatures = onOpenMoreFeatures,
                     dualDeviceConnection = displayDualDeviceConnection,
                     onDualDeviceConnectionChange = onDualDeviceConnectionChange,
+                    findEarbudsState = findEarbudsState,
+                    onFindEarbudsChange = onFindEarbudsChange,
                     hiResAudio = displayHiRes,
                     hiResSupported = hiResSupported,
                     hiResMutexWithSpatialAudio = hiResMutexWithSpatialAudio,

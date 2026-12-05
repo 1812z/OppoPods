@@ -25,6 +25,13 @@
     <string name="milink_card_features_summary">在互联卡片添加支持的功能</string>
     <string name="spatial_audio">空间音频</string>
     <string name="spatial_sound">空间音效</string>
+    <string name="find_earbuds">查找耳机</string>
+    <string name="find_earbuds_play">播放提示音</string>
+    <string name="find_earbuds_starting">正在播放提示音…</string>
+    <string name="find_earbuds_stop">停止提示音</string>
+    <string name="find_earbuds_stopping">正在停止提示音…</string>
+    <string name="find_earbuds_warning">耳机会播放较响的提示音，请先取下耳机再继续。</string>
+    <string name="find_earbuds_failed">无法控制耳机提示音，请重试。</string>
     <string name="dual_device_connection">双设备连接</string>
     <string name="spatial_audio_summary">选择空间音频模式</string>
     <string name="spatial_audio_fixed">固定</string>
