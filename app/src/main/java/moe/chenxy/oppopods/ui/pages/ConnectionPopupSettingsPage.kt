@@ -62,7 +62,8 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Image
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -247,7 +248,7 @@ internal fun ConnectionPopupSettingsPage(
             ) {
                 if (bitmap == null) {
                     Icon(
-                        imageVector = MiuixIcons.Image,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Image),
                         contentDescription = null,
                         modifier = Modifier.size(32.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,

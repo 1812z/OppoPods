@@ -54,7 +54,8 @@ import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @SuppressLint("MissingPermission")
@@ -253,7 +254,7 @@ private fun DeviceRow(
                 ) {
                     Icon(
                         modifier = Modifier.size(18.dp),
-                        imageVector = MiuixIcons.Close,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                         contentDescription = null,
                     )
                 }

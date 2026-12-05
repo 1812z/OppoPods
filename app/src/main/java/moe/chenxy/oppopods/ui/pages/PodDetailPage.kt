@@ -39,6 +39,7 @@ import moe.chenxy.oppopods.pods.FindEarbudsState
 import moe.chenxy.oppopods.pods.WearStatus
 import moe.chenxy.oppopods.ui.components.AncSwitch
 import moe.chenxy.oppopods.ui.components.PodStatus
+import moe.chenxy.oppopods.ui.components.PreferenceArrowIcon
 import moe.chenxy.oppopods.utils.miuiStrongToast.data.BatteryParams
 import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceCard
@@ -47,13 +48,10 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
 import moe.chenxy.oppopods.ui.components.AppearanceDropdown
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
@@ -356,12 +354,7 @@ private fun LazyListScope.podControlItems(
                     title = stringResource(R.string.eq_preset_title),
                     summary = stringResource(R.string.eq_preset_summary),
                     onClick = onOpenEqualizer,
-                    endActions = {
-                        Icon(
-                            imageVector = MiuixIcons.Basic.ArrowRight,
-                            contentDescription = null,
-                        )
-                    },
+                    endActions = { PreferenceArrowIcon() },
                 )
             }
             if (dualDeviceSupported) {

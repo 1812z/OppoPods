@@ -46,7 +46,8 @@ import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.basic.VerticalSlider
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -228,7 +229,7 @@ private fun CustomEqRow(
         )
         IconButton(onClick = onDelete) {
             Icon(
-                imageVector = MiuixIcons.Delete,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                 contentDescription = stringResource(R.string.eq_delete),
             )
         }

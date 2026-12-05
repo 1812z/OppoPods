@@ -90,12 +90,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import moe.chenxy.oppopods.ui.components.AppearanceButton
 import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import moe.chenxy.oppopods.ui.components.AppearanceBottomSheet
 import moe.chenxy.oppopods.ui.components.AppearanceDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -461,7 +461,7 @@ private fun HearingWizardSheet(
                 modifier = Modifier.padding(start = 12.dp),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Close,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                     contentDescription = stringResource(R.string.cancel),
                 )
             }
@@ -1153,7 +1153,7 @@ private fun HearingResultSheetContent(
             )
             Spacer(Modifier.width(6.dp))
             Icon(
-                imageVector = MiuixIcons.Edit,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Edit),
                 contentDescription = stringResource(R.string.hearing_rename),
                 tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp),
@@ -1308,7 +1308,7 @@ private fun HearingDetailSheet(
                 modifier = Modifier.padding(start = 12.dp),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Close,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                     contentDescription = stringResource(R.string.cancel),
                 )
             }
@@ -1317,7 +1317,7 @@ private fun HearingDetailSheet(
             Box(modifier = Modifier.padding(end = 12.dp)) {
                 IconButton(onClick = { showMenu = !showMenu }) {
                     Icon(
-                        imageVector = MiuixIcons.More,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                         contentDescription = null,
                     )
                 }
@@ -1577,7 +1577,7 @@ private fun AuditionSection(
                     )
                     IconButton(onClick = onToggleBefore) {
                         Icon(
-                            imageVector = if (currentMode == AuditionMode.BEFORE) MiuixIcons.Pause else MiuixIcons.Play,
+                            painter = rememberSymbolPainter(if (currentMode == AuditionMode.BEFORE) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play),
                             contentDescription = stringResource(R.string.hearing_audition_before),
                             tint = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp),
@@ -1609,7 +1609,7 @@ private fun AuditionSection(
                     )
                     IconButton(onClick = onToggleAfter, enabled = canPreviewAfter) {
                         Icon(
-                            imageVector = if (currentMode == AuditionMode.AFTER) MiuixIcons.Pause else MiuixIcons.Play,
+                            painter = rememberSymbolPainter(if (currentMode == AuditionMode.AFTER) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play),
                             contentDescription = stringResource(R.string.hearing_audition_after),
                             tint = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp),

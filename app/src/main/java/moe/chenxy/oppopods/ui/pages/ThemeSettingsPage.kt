@@ -35,12 +35,12 @@ import top.yukonga.miuix.kmp.basic.ColorPalette
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Image
-import top.yukonga.miuix.kmp.icon.extended.Layers
-import top.yukonga.miuix.kmp.icon.extended.Sidebar
-import top.yukonga.miuix.kmp.icon.extended.Theme
-import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.icon.symbol.Layers
+import top.yukonga.miuix.kmp.icon.symbol.Sidebar
+import top.yukonga.miuix.kmp.icon.symbol.Theme
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 @Composable
@@ -109,7 +109,7 @@ internal fun ThemeSettingsPage(
                 SwitchPreference(
                     title = stringResource(R.string.color_monet),
                     summary = stringResource(R.string.appearance_monet_summary),
-                    startAction = { AppearanceIcon(MiuixIcons.Theme) },
+                    startAction = { AppearanceIcon(MiuixIcons.Symbol.Theme) },
                     insideMargin = AppearanceItemMargin,
                     checked = monetEnabled,
                     onCheckedChange = onMonetChange,
@@ -118,7 +118,7 @@ internal fun ThemeSettingsPage(
                     AppearanceAction(
                         title = stringResource(R.string.theme_color),
                         summary = stringResource(R.string.theme_color_summary),
-                        icon = MiuixIcons.Tune,
+                        icon = MiuixIcons.Symbol.Tune,
                     ) {
                         selectedColor = Color(appearance.seedColor)
                         showColorDialog = true
@@ -137,13 +137,13 @@ internal fun ThemeSettingsPage(
                         stringResource(R.string.appearance_navigation_liquid),
                     ),
                     selectedIndex = appearance.bottomBarStyle.ordinal,
-                    startAction = { AppearanceIcon(MiuixIcons.Sidebar) },
+                    startAction = { AppearanceIcon(MiuixIcons.Symbol.Sidebar) },
                     insideMargin = AppearanceItemMargin,
                     onSelectedIndexChange = { appearance.selectBottomBar(BottomBarStyle.entries[it]) },
                 )
                 SwitchPreference(
                     title = stringResource(R.string.appearance_glass),
-                    startAction = { AppearanceIcon(MiuixIcons.Layers) },
+                    startAction = { AppearanceIcon(MiuixIcons.Symbol.Layers) },
                     insideMargin = AppearanceItemMargin,
                     checked = appearance.glassEnabled,
                     onCheckedChange = appearance::setGlassEffects,
@@ -151,14 +151,14 @@ internal fun ThemeSettingsPage(
                 AnimatedVisibility(appearance.glassEnabled, enter = expandVertically(), exit = shrinkVertically()) {
                     AppearanceAction(
                         title = stringResource(R.string.appearance_blur),
-                        icon = MiuixIcons.Tune,
+                        icon = MiuixIcons.Symbol.Tune,
                         onClick = onOpenBlur,
                     )
                 }
                 AppearanceSlider(
                     title = stringResource(R.string.appearance_back_distance),
                     summary = stringResource(R.string.appearance_back_distance_summary),
-                    icon = MiuixIcons.Back,
+                    icon = MiuixIcons.Symbol.Back,
                     value = appearance.backDistance,
                     max = 100,
                     step = 5,
@@ -171,7 +171,7 @@ internal fun ThemeSettingsPage(
         }
         item {
             AppearanceCard {
-                AppearanceAction(stringResource(R.string.appearance_wallpaper), MiuixIcons.Image, onClick = onOpenWallpaper)
+                AppearanceAction(stringResource(R.string.appearance_wallpaper), MiuixIcons.Symbol.Image, onClick = onOpenWallpaper)
             }
         }
     }

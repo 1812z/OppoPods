@@ -36,12 +36,11 @@ import io.github.libxposed.service.XposedService
 import moe.chenxy.oppopods.R
 import moe.chenxy.oppopods.ui.LocalAppearance
 import moe.chenxy.oppopods.ui.components.AppearanceCard
+import moe.chenxy.oppopods.ui.components.PreferenceArrowIcon
 import moe.chenxy.oppopods.ui.dialogs.SupportDevelopmentDialog
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -246,12 +245,7 @@ private fun SupportDevelopmentCard(modifier: Modifier = Modifier, onClick: () ->
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Icon(
-                modifier = Modifier.size(width = 10.dp, height = 16.dp),
-                imageVector = MiuixIcons.Basic.ArrowRight,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-            )
+            PreferenceArrowIcon(tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
         }
     }
 }

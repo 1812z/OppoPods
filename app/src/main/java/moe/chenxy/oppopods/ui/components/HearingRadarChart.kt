@@ -49,7 +49,8 @@ import moe.chenxy.oppopods.pods.HearingPoint
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -338,7 +339,7 @@ fun HearingRadarChart(
                 LegendItem(color = enhancedColor, label = stringResource(R.string.hearing_radar_enhance))
                 Spacer(Modifier.width(3.dp))
                 Icon(
-                    imageVector = MiuixIcons.Info,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
                     contentDescription = stringResource(R.string.hearing_radar_enhance_tips),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(13.dp),

@@ -42,7 +42,8 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Image
+import top.yukonga.miuix.kmp.icon.symbol.Image
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 @Composable
 internal fun WallpaperSettingsPage(onBack: () -> Unit) {
@@ -134,7 +135,7 @@ private fun WallpaperPickerCard(wallpaper: AppWallpaperState, onClick: () -> Uni
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(MiuixIcons.Image, contentDescription = null, modifier = Modifier.size(32.dp))
+                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Image), contentDescription = null, modifier = Modifier.size(32.dp))
                     Text(pickerLabel)
                 }
             } else {

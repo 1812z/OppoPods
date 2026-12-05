@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -33,7 +32,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import moe.chenxy.oppopods.ui.components.AppearanceTextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -45,7 +46,7 @@ internal fun AppearanceSlider(
     onChange: (Int) -> Unit,
     onFinished: () -> Unit,
     summary: String? = null,
-    icon: ImageVector? = null,
+    icon: VariableSymbol? = null,
     unit: String = "%",
     step: Int = 1,
     showKeyPoints: Boolean = false,
@@ -73,7 +74,7 @@ internal fun AppearanceSlider(
                         onChange(checkNotNull(defaultValue))
                         onFinished()
                     }) {
-                        Icon(MiuixIcons.Refresh, stringResource(R.string.appearance_reset))
+                        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Refresh), stringResource(R.string.appearance_reset))
                     }
                 }
             }

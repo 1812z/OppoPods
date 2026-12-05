@@ -101,7 +101,8 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @Serializable
@@ -1312,7 +1313,7 @@ fun MainUI(
                 scrollBehavior = MiuixScrollBehavior(),
                 actions = {
                     GlassIconButton(onClick = { clearRfcommLogsRequest++ }) {
-                        Icon(imageVector = MiuixIcons.Delete, contentDescription = "Clear logs")
+                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete), contentDescription = "Clear logs")
                     }
                 },
             ) { padding ->
