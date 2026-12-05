@@ -23,8 +23,8 @@ android {
         applicationId = "moe.chenxy.oppopods"
         minSdk = 35
         targetSdk = 36
-        versionCode = 19
-        versionName = "2.3.1"
+        versionCode = 20
+        versionName = "2.3.2"
     }
 
     buildTypes {
@@ -116,7 +116,7 @@ dependencies {
     // MIUIX
     implementation(libs.miuix)
     implementation(libs.miuix.preference)
-    implementation(libs.miuix.icons)
+    implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.blur)
     implementation(libs.miuix.glass)
     implementation(libs.miuix.nav)
