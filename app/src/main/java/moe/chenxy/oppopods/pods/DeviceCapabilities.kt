@@ -4,7 +4,9 @@ import android.content.Context
 
 data class DeviceCapabilities(
     val adaptiveSupported: Boolean,
+    /** The model whitelist exposes the head-tracking option. */
     val spatialAudioSupported: Boolean,
+    /** The model whitelist exposes spatial effects as a two-state control. */
     val spatialSoundSwitchSupported: Boolean,
     val ancImplementation: AncImplementation,
     val dualDeviceSupported: Boolean = false,

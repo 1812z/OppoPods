@@ -29,6 +29,10 @@ object OppoPackets {
 
     fun buildQueryProductId(): ByteArray = buildPacket(Cmd.QUERY_PRODUCT_ID)
 
+    fun buildHandshake(): ByteArray = buildPacket(Cmd.HANDSHAKE)
+
+    fun buildQueryHeadsetSpatialType(): ByteArray = buildPacket(Cmd.QUERY_HEADSET_SPATIAL_TYPE)
+
     fun buildQueryArtworkColor(): ByteArray = buildPacket(0x010B)
 
     fun buildQueryAllEqualizers(): ByteArray =
@@ -193,6 +197,11 @@ object SpatialAudioMode {
     const val OFF = 0x00
     const val FIXED = 0x01
     const val HEAD_TRACKING = 0x02
+
+    fun forControl(requested: Int, supportsSpatialType: Boolean, supportsHeadTracking: Boolean): Int {
+        val maxMode = if (supportsSpatialType && supportsHeadTracking) HEAD_TRACKING else FIXED
+        return requested.coerceIn(OFF, maxMode)
+    }
 }
 
 /** Protocol command codes. */
@@ -209,6 +218,10 @@ object Cmd {
     const val SET_GAME_MODE = 0x0403
     /** Set spatial audio mode */
     const val SET_SPATIAL_AUDIO = 0x0422
+    const val HANDSHAKE = 0x0100
+    const val HANDSHAKE_RESPONSE = 0x8100
+    const val QUERY_HEADSET_SPATIAL_TYPE = 0x012A
+    const val HEADSET_SPATIAL_TYPE_RESPONSE = 0x812A
     /** Query battery */
     const val QUERY_BATTERY = 0x0106
     /** Battery response from earphone */
@@ -608,13 +621,20 @@ object BatteryParser {
 }
 
 object SpatialAudioParser {
-    fun parseModeNotify(packet: ByteArray): Int? {
+    fun parseMode(packet: ByteArray): Int? {
         if (packet.size < 10 || packet[0] != 0xAA.toByte()) return null
         val cmd = (packet[4].toInt() and 0xFF) or ((packet[5].toInt() and 0xFF) shl 8)
-        if (cmd != Cmd.SPATIAL_AUDIO_NOTIFY) return null
         val payLen = (packet[7].toInt() and 0xFF) or ((packet[8].toInt() and 0xFF) shl 8)
         if (payLen < 1 || packet.size < 9 + payLen) return null
-        val mode = packet[9].toInt() and 0xFF
+        val modeIndex = when (cmd) {
+            Cmd.SPATIAL_AUDIO_NOTIFY -> 9
+            Cmd.HEADSET_SPATIAL_TYPE_RESPONSE -> {
+                if (payLen < 2 || packet[9] != 0.toByte()) return null
+                10
+            }
+            else -> return null
+        }
+        val mode = packet[modeIndex].toInt() and 0xFF
         return mode.takeIf { it in SpatialAudioMode.OFF..SpatialAudioMode.HEAD_TRACKING }
     }
 
@@ -640,6 +660,22 @@ object SpatialAudioParser {
             0x01 -> true
             else -> null
         }
+    }
+}
+
+object RemoteCapabilityParser {
+    // HeyMelody maps handshake bit 47 to both 0x0422 and 0x012A.
+    private const val HEADSET_SPATIAL_TYPE_BIT = 47
+
+    fun supportsHeadsetSpatialType(packet: ByteArray): Boolean? {
+        if (packet.size < 9 || packet[0] != 0xAA.toByte()) return null
+        val cmd = (packet[4].toInt() and 0xFF) or ((packet[5].toInt() and 0xFF) shl 8)
+        if (cmd != Cmd.HANDSHAKE_RESPONSE) return null
+        val payLen = (packet[7].toInt() and 0xFF) or ((packet[8].toInt() and 0xFF) shl 8)
+        val bitmapByte = 1 + HEADSET_SPATIAL_TYPE_BIT / 8
+        if (payLen <= bitmapByte || packet.size < 9 + payLen || packet[9] != 0.toByte()) return false
+        val mask = 1 shl (HEADSET_SPATIAL_TYPE_BIT % 8)
+        return packet[9 + bitmapByte].toInt() and mask != 0
     }
 }
 
@@ -826,6 +862,7 @@ object GameModeParser {
         val lowLatencyEnabled: Boolean?,
         val dualDeviceConnectionEnabled: Boolean? = null,
         val hiResEnabled: Boolean? = null,
+        val spatialSoundEnabled: Boolean? = null,
     )
 
     fun parseStatus(data: ByteArray): Status? {
@@ -849,6 +886,7 @@ object GameModeParser {
         var lowLatencyEnabled: Boolean? = null
         var dualDeviceConnectionEnabled: Boolean? = null
         var hiResEnabled: Boolean? = null
+        var spatialSoundEnabled: Boolean? = null
         for (i in payloadStart until minOf(payloadStart + payLen - 1, data.size - 1)) {
             val value = data[i + 1].toInt() and 0xFF
             if (value != 0x00 && value != 0x01) continue
@@ -857,12 +895,13 @@ object GameModeParser {
                 GameModeFeature.LOW_LATENCY -> lowLatencyEnabled = value == 0x01
                 GameModeFeature.DUAL_DEVICE_CONNECTION -> dualDeviceConnectionEnabled = value == 0x01
                 GameModeFeature.HI_RES -> hiResEnabled = value == 0x01
+                GameModeFeature.FREE4_SPATIAL_SOUND -> spatialSoundEnabled = value == 0x01
             }
         }
         return if (mainEnabled != null || lowLatencyEnabled != null ||
-            dualDeviceConnectionEnabled != null || hiResEnabled != null
+            dualDeviceConnectionEnabled != null || hiResEnabled != null || spatialSoundEnabled != null
         ) {
-            Status(mainEnabled, lowLatencyEnabled, dualDeviceConnectionEnabled, hiResEnabled)
+            Status(mainEnabled, lowLatencyEnabled, dualDeviceConnectionEnabled, hiResEnabled, spatialSoundEnabled)
         } else {
             null
         }
@@ -879,6 +918,7 @@ object GameModeParser {
         var lowLatencyEnabled: Boolean? = null
         var dualDeviceConnectionEnabled: Boolean? = null
         var hiResEnabled: Boolean? = null
+        var spatialSoundEnabled: Boolean? = null
         for (j in 0 until count) {
             val index = payloadStart + 2 + j * 2
             val featureId = data[index].toInt() and 0xFF
@@ -888,12 +928,13 @@ object GameModeParser {
                 GameModeFeature.LOW_LATENCY -> lowLatencyEnabled = enabled
                 GameModeFeature.DUAL_DEVICE_CONNECTION -> dualDeviceConnectionEnabled = enabled
                 GameModeFeature.HI_RES -> hiResEnabled = enabled
+                GameModeFeature.FREE4_SPATIAL_SOUND -> spatialSoundEnabled = enabled
             }
         }
         return if (mainEnabled != null || lowLatencyEnabled != null ||
-            dualDeviceConnectionEnabled != null || hiResEnabled != null
+            dualDeviceConnectionEnabled != null || hiResEnabled != null || spatialSoundEnabled != null
         ) {
-            Status(mainEnabled, lowLatencyEnabled, dualDeviceConnectionEnabled, hiResEnabled)
+            Status(mainEnabled, lowLatencyEnabled, dualDeviceConnectionEnabled, hiResEnabled, spatialSoundEnabled)
         } else {
             null
         }
@@ -986,6 +1027,7 @@ object SwitchFeatureSetParser {
                     GameModeFeature.LOW_LATENCY,
                     GameModeFeature.DUAL_DEVICE_CONNECTION,
                     GameModeFeature.HI_RES,
+                    GameModeFeature.FREE4_SPATIAL_SOUND,
                 ) && (value == 0x00 || value == 0x01)
             ) {
                 return FeatureValue(featureId, value)
