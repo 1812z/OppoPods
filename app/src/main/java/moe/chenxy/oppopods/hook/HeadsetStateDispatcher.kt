@@ -50,6 +50,10 @@ object HeadsetStateDispatcher : HookContext() {
         runCatching { findMethod("com.android.bluetooth.profile.ProfileService", "getAdapterService") }.getOrNull()
     }
 
+    /** 手势配置镜像在独立的 "oppopods_gestures" remote prefs 里，与主配置分开。 */
+    private fun gesturePrefs(): android.content.SharedPreferences =
+        module.getRemotePreferences(moe.chenxy.oppopods.gesture.GestureStore.PREFS_NAME)
+
     private fun activeAdapterService(): Context? =
         runCatching { getAdapterService?.invoke(null) as? Context }.getOrNull() ?: adapterService
 
@@ -176,7 +180,7 @@ object HeadsetStateDispatcher : HookContext() {
         ) {
             return
         }
-        RfcommController.connectPod(context, brDevice, prefs)
+        RfcommController.connectPod(context, brDevice, prefs, gesturePrefs = gesturePrefs())
     }
 
     private fun handlePodFullyDisconnected(context: Context, brDevice: BluetoothDevice) {
@@ -238,7 +242,7 @@ object HeadsetStateDispatcher : HookContext() {
                         hasAppConnectionRequest = true
                         checkedExistingConnection = true
                         Log.d(TAG, "connect request from app device=${device.name}/${device.address}")
-                        RfcommController.connectPod(context, device, prefs, appRequested = true)
+                        RfcommController.connectPod(context, device, prefs, appRequested = true, gesturePrefs = gesturePrefs())
                     }
                     OppoPodsAction.ACTION_DISCONNECT_POD_REQUEST -> {
                         val incoming = intent.getParcelableExtra("device", BluetoothDevice::class.java) ?: return
@@ -275,7 +279,7 @@ object HeadsetStateDispatcher : HookContext() {
                         controlDevice(context, candidate, fromLeAudioProfile = profile == BluetoothProfile.LE_AUDIO)
                             ?: resolveClassicPodDevice(candidate, context).takeUnless { isAudioOnly(it) }
                     }.firstOrNull { isOppoPod(it, context) }?.let { device ->
-                        RfcommController.connectPod(context, device, prefs, appRequested = true)
+                        RfcommController.connectPod(context, device, prefs, appRequested = true, gesturePrefs = gesturePrefs())
                     }
                 }
             }

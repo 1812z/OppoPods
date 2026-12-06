@@ -35,6 +35,19 @@ object MediaControl {
         }
     }
 
+    // 手势动作需要（从 2.2.90 迁移）
+    @Synchronized
+    fun sendNext() = sendKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+
+    @Synchronized
+    fun sendPrevious() = sendKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+
+    @Synchronized
+    fun sendVolumeUp() = sendKey(KeyEvent.KEYCODE_VOLUME_UP)
+
+    @Synchronized
+    fun sendVolumeDown() = sendKey(KeyEvent.KEYCODE_VOLUME_DOWN)
+
     private fun sendKey(keyCode: Int) {
         val eventTime = SystemClock.uptimeMillis()
         audioManager?.dispatchMediaKeyEvent(

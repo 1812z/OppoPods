@@ -29,6 +29,7 @@ fun SettingsPage(
     onOpenTheme: () -> Unit = {},
     onOpenDeviceInterconnection: () -> Unit = {},
     onOpenBehavior: () -> Unit = {},
+    onOpenGesture: () -> Unit = {},
     onOpenMiscellaneous: () -> Unit = {},
     onOpenLeAudio: () -> Unit = {},
     onOpenAbout: () -> Unit = {}
@@ -63,6 +64,8 @@ fun SettingsPage(
                     onClick = onOpenDeviceInterconnection,
                 )
                 AppearanceAction(title = stringResource(R.string.settings_behavior), onClick = onOpenBehavior)
+                // 手势设置从 2.2.90 迁移，归入「耳机」分组。
+                AppearanceAction(title = stringResource(R.string.gesture_title), onClick = onOpenGesture)
             }
         }
         item {

@@ -61,4 +61,38 @@ object OppoPodsAction {
     const val EXTRA_CALIBRATION_NAME = "calibration_name"
     const val EXTRA_CALIBRATION_PREVIEW = "calibration_preview"
     const val EXTRA_EQ_ENTRIES_JSON = "eq_entries_json"
+
+    // ===== 手势模块（从 2.2.90 迁移）=====
+    /** 手势设置页进入/退出：期间保持 RFCOMM 链路热连接，与欢律行为一致。 */
+    const val ACTION_GESTURE_EDIT_ACTIVE = "chen.action.oppopods.gesture_edit_active"
+    /** 原生按键表写入：UI → 蓝牙进程（socket 持有方）。 */
+    const val ACTION_KEY_BINDING_SET = "chen.action.oppopods.key_binding_set"
+    /** 模块日志跨进程镜像：hook 进程 → App，供手势抓包与日志导出使用。 */
+    const val ACTION_MODULE_LOG = "chen.action.oppopods.module_log"
+    const val ACTION_MODULE_LOG_CLEAR = "chen.action.oppopods.module_log_clear"
+    /** 录入窗口开关：UI 与蓝牙进程同步（帧在蓝牙进程解析）。 */
+    const val ACTION_GESTURE_CAPTURE_CHANGED = "chen.action.oppopods.gesture_capture_changed"
+    const val EXTRA_GESTURE_CAPTURE_OPEN = "gesture_capture_open"
+    const val EXTRA_GESTURE_CAPTURE_GESTURE = "gesture_capture_gesture"
+    const val EXTRA_GESTURE_CAPTURE_SIDE = "gesture_capture_side"
+    const val EXTRA_GESTURE_CAPTURE_STATE = "gesture_capture_state"
+    /** 录入结果回传：蓝牙进程 → App（报告要进导出文件）。 */
+    const val ACTION_GESTURE_CAPTURE_REPORT = "chen.action.oppopods.gesture_capture_report"
+    const val EXTRA_GESTURE_CAPTURE_REPORT_TEXT = "gesture_capture_report_text"
+    /** 抓包让路：耳机只接受一条 RFCOMM，抓包期间模块暂停自动重连。 */
+    const val ACTION_GESTURE_CAPTURE_YIELD = "chen.action.oppopods.gesture_capture_yield"
+    const val EXTRA_GESTURE_CAPTURE_YIELD_ACTIVE = "gesture_capture_yield_active"
+    /** 欢律进程占用 RFCOMM 时发来的让路通知。 */
+    const val ACTION_MELODY_YIELD = "chen.action.oppopods.melody_yield"
+    /** 原生按键表(0x8108)从蓝牙进程推给 UI， Ungated 广播。 */
+    const val ACTION_NATIVE_KEY_CONFIG = "chen.action.oppopods.native_key_config"
+    /** 按键表查询：UI 进程 → 蓝牙进程，进入手势页时立即向耳机发 0x0108。
+     *  UI 进程内没有 RFCOMM socket，直接调 queryKeyConfig() 静默失效（真机 23:21-23:24 抓帧证实）。 */
+    const val ACTION_KEY_CONFIG_QUERY = "chen.action.oppopods.key_config_query"
+    /** 手势动作：游戏模式状态在 App 进程，改由 App 执行。 */
+    const val ACTION_GESTURE_TOGGLE_GAME_MODE = "chen.action.oppopods.gesture_toggle_game_mode"
+    /** 手势配置变更：App → hook 进程，无需等下次连接即重读。 */
+    const val ACTION_GESTURE_CONFIG_CHANGED = "chen.action.oppopods.gesture_config_changed"
+    /** 通话状态：用于选择「通话状态」列的手势绑定。 */
+    const val ACTION_GESTURE_CALL_STATE_CHANGED = "chen.action.oppopods.gesture_call_state_changed"
 }

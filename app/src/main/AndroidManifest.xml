@@ -11,6 +11,8 @@
     <queries>
         <package android:name="com.heytap.headset" />
         <package android:name="com.android.settings" />
+        <!-- 大师调音跳转小米「音质音效」需要包可见性 -->
+        <package android:name="com.miui.misound" />
     </queries>
 
     <application

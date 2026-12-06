@@ -268,6 +268,16 @@ object Cmd {
     const val NOTIFICATION_SUPPORT_RESPONSE = 0x8200
     /** Subscribe to N notification IDs: payload `[count, id1, id2, …]` (handshake step 2). */
     const val REGISTER_MULTI_NOTIFICATION = 0x0205
+
+    // ===== 手势 / 原生按键表（从 2.2.90 迁移）=====
+    /** Query key/gesture binding table (欢律 TX: AA 07 00 00 08 01 seq 00 00). */
+    const val QUERY_KEY_CONFIG = 0x0108
+    /** Key/gesture binding table response. */
+    const val KEY_CONFIG_RESPONSE = 0x8108
+    /** Key binding write (欢律: payload 01 01 01 02 05 = 双击→上一首). */
+    const val SET_KEY_CONFIG = 0x0401
+    /** ACK for [SET_KEY_CONFIG]. */
+    const val SET_KEY_CONFIG_ACK = 0x0184
 }
 
 object EqDetailsParser {
@@ -502,6 +512,24 @@ object Enums {
         0xAA.toByte(), 0x13, 0x00, 0x00, 0x0D, 0x01, 0x00, 0x0C, 0x00,
         0x0B, 0x05, 0x04, 0x0B, 0x11, 0x13, 0x18, 0x06, 0x1B, 0x1C, 0x27, 0x28
     )
+
+    /** 查询原生按键表（0x0108），欢律 TX: AA 07 00 00 08 01 seq 00 00。 */
+    val QUERY_KEY_CONFIG: ByteArray = OppoPackets.buildPacket(
+        cmd = Cmd.QUERY_KEY_CONFIG, payload = byteArrayOf()
+    )
+
+    /** 写入单个原生按键绑定（0x0401，与欢律格式一致）。 */
+    fun buildSetKeyConfig(side: Int, key: Int, value: Int): ByteArray =
+        OppoPackets.buildPacket(
+            cmd = Cmd.SET_KEY_CONFIG,
+            payload = byteArrayOf(
+                0x01,
+                side.toByte(),
+                ((key shr 8) and 0xFF).toByte(),
+                (key and 0xFF).toByte(),
+                value.toByte(),
+            ),
+        )
 }
 
 /**
@@ -1110,5 +1138,177 @@ object SmartAncLevelParser {
             }
         }
         return null
+    }
+}
+
+/**
+ * Parses the touch/gesture report the bud pushes on command 0x0204.
+ *
+ * Gestures share command 0x0204 with the noise-control notify; the discriminator is the first
+ * payload byte: `0x03` = noise-control report, `0xF1` = touch report. Captured on an Enco Air4 Pro
+ * (firmware reporting product id 067C10) with the guided recording UI, where the gesture name was
+ * chosen in the app *before* pressing, so every frame below is labelled by construction:
+ *
+ * ```
+ * payload                          meaning
+ * F1 02 01 01 01 02                tap, right         (single AND double — see below)
+ * F1 01 01 02 06 02 C6 00          超长按完成/双击下一首, left  (C6 00 = 198, see below)
+ * F1 02 01 03 03 02 06 01 08 01    triple tap, right  (two durations follow)
+ * F1 02 01 04 08 02                ANC toggled by the bud itself, right
+ * F1 01 01 06 0C 02                超长按 "volume ramp" tick, left
+ * F1 02 01 06 0B 02                超长按 "volume ramp" tick, right
+ *
+ * Side labels re-verified on device 2026-12-05 (double-tap frames captured while the user
+ * tapped a known ear: left bud → 01, right bud → 02, matching the 0x0401 write encoding).
+ * The original tap/triple/ANC row labels had left/right swapped; the ramp-tick rows already
+ * agreed with the corrected mapping.
+ * ```
+ *
+ * Field layout (offsets are relative to the payload start, i.e. byte 9 of the frame):
+ *
+ * ```
+ * offset 0      F1        touch report marker
+ * offset 1      side      01 = left, 02 = right   <-- NOT part of the gesture identity
+ * offset 2      01        always 1 in captures
+ * offset 3      class     gesture family, see table below
+ * offset 4      code      gesture within the family
+ * offset 5      02        constant in every capture; purpose unknown
+ * offset 6..    extra     class 02: hold duration (u16 LE, unit still unknown)
+ *                         class 03: two durations, e.g. C6 00 C6 00
+ * ```
+ *
+ * ### Why offset 1 is the side and not the gesture
+ * An earlier revision read offset 5 as the side because the first two sessions only ever had `02`
+ * or `03` there. A later session pressed both earbuds for every gesture and offset 5 stayed `02`
+ * throughout while offset 1 alternated between `02` and `01`, which is the only byte that can be the
+ * side.
+ *
+ * ### Tap frames: single vs double is decided by the firmware, not the module
+ * The recording run showed every tap producing the same `01/01` frame. An earlier revision concluded
+ * from this that the module must count taps in software to tell 单击 from 双击 — that conclusion was
+ * wrong. In fact the firmware key table stores two distinct bindings (单击 `0x0101`, 双击 `0x0102`)
+ * and the earbud counts taps and executes locally. The `01/01` frame is only a "tap happened"
+ * notification, so the module ignores tap frames entirely and leaves single/double recognition to
+ * the firmware (which also intelligently treats a double tap as resume-play while paused).
+ *
+ * ### class 06: the super-long-press volume ramp
+ * While a super-long press is held, the bud repeats a `06/0B` (right) or `06/0C` (left) frame about
+ * every second — the same cadence as the beep/volume step it plays. It is a repeat tick, not a new
+ * gesture: executing it per frame would ramp the volume to 100 % from one hold. It is therefore
+ * reported as [Repeat] and debounced by the dispatcher.
+ *
+ * ### Duration unit (待实测验证)
+ * A previous revision claimed "units of 8 ms" (C6 → 198 ms). That does not survive the recorded
+ * data: the same short press produced both `B8 00` (184) and `C6 00` (198), and a press the user
+ * described as slow-to-trigger produced `08 01` (264). The values are monotonic with hold length but
+ * the scale is unconfirmed, so they are reported raw rather than converted to milliseconds.
+ */
+object GestureEventParser {
+    /** Which earbud produced the gesture. */
+    enum class Side { LEFT, RIGHT }
+
+    /** Gesture classes the module can act on. */
+    enum class Kind { TAP, TRIPLE_TAP, LONG_PRESS, SUPER_LONG_PRESS, RAMP }
+
+    /**
+     * What the bud reported.
+     *
+     * [Gesture] is a touch the module is expected to handle; [LocalAction] is the bud telling us it
+     * already did something itself; [Repeat] is a frame that belongs to a gesture already reported;
+     * [Unrecognised] is a touch frame whose gesture identity has not been confirmed yet — logged with
+     * its raw bytes but never executed.
+     */
+    sealed interface Report {
+        val side: Side
+        val raw: String
+    }
+
+    data class Gesture(override val side: Side, val kind: Kind, override val raw: String) : Report
+
+    /** `action` is the raw code of the local action: 0x08 = ANC toggled by the bud. */
+    data class LocalAction(override val side: Side, val action: Int, override val raw: String) : Report
+
+    /** A frame belonging to a gesture that was already reported (hold tail, volume-ramp tick). */
+    data class Repeat(override val side: Side, val cls: Int, val code: Int, override val raw: String) : Report
+
+    /** A touch frame the module can identify as a touch but not yet as a specific gesture. */
+    data class Unrecognised(
+        override val side: Side,
+        val cls: Int,
+        val code: Int,
+        override val raw: String,
+    ) : Report
+
+    /** True when the frame carries a touch report at all (used to claim it before ANC parsing). */
+    fun looksLikeTouch(data: ByteArray): Boolean = extract(data) != null
+
+    /** Backwards-compatible view: only gestures the module should execute. */
+    fun parse(data: ByteArray): Gesture? = (report(data) as? Gesture)
+
+    fun report(data: ByteArray): Report? {
+        val fields = extract(data) ?: return null
+        val side = fields.side
+        val raw = fields.raw
+        return when (fields.cls) {
+            // `01/01` is both single and double tap; the dispatcher decides which binding applies.
+            0x01 -> when (fields.code) {
+                0x01 -> Gesture(side, Kind.TAP, raw)
+                else -> Unrecognised(side, fields.cls, fields.code, raw)
+            }
+            0x02 -> when (fields.code) {
+                // 2026-12-05 真机复核（Enco Air4 Pro）：双击执行绑定值 0x06（下一首）后，
+                // 耳机上报与"超长按完成"完全同格式的 02/06 帧（尾部时长同在 190–260ms
+                // 区间，无法从帧本身区分）。若把该帧当作超长按执行模块侧绑定，会在
+                // 固件本地已切歌的同时再触发一次超长按绑定（默认右=音量加/左=音量减），
+                // 复现"双击下一首 → 切歌+调音量"串扰。绑定已全部由耳机固件本地执行
+                // （0x0401 写入表），模块一律不执行该帧，仅认领以免落入 ANC 解析器。
+                0x06 -> Unrecognised(side, fields.cls, fields.code, raw)
+                // `02/01` is the hold tail report and never appears alone.
+                0x01 -> Repeat(side, fields.cls, fields.code, raw)
+                else -> Unrecognised(side, fields.cls, fields.code, raw)
+            }
+            0x03 -> when (fields.code) {
+                0x03 -> Gesture(side, Kind.TRIPLE_TAP, raw)
+                else -> Unrecognised(side, fields.cls, fields.code, raw)
+            }
+            0x04 -> LocalAction(side, fields.code, raw)
+            // Repeating tick while a super-long press stays held (volume ramp, one per second).
+            0x06 -> Repeat(side, fields.cls, fields.code, raw)
+            else -> Unrecognised(side, fields.cls, fields.code, raw)
+        }
+    }
+
+    private class Fields(val side: Side, val cls: Int, val code: Int, val raw: String)
+
+    private fun extract(data: ByteArray): Fields? {
+        if (data.size < 15 || data[0] != 0xAA.toByte()) return null
+        val cmd = (data[4].toInt() and 0xFF) or ((data[5].toInt() and 0xFF) shl 8)
+        if (cmd != Cmd.ANC_MODE_NOTIFY) return null
+        val payLen = (data[7].toInt() and 0xFF) or ((data[8].toInt() and 0xFF) shl 8)
+        val start = 9
+        if (data.size < start + payLen || payLen < 6) return null
+        if ((data[start].toInt() and 0xFF) != 0xF1) return null
+
+        // Side lives at payload offset 1, not offset 5 (see the KDoc above).
+        // 2026-12-05 真机复核修正：左耳双击帧为 F1 01 ...、右耳双击帧为 F1 02 ...，
+        // 编码与 0x0401 写帧一致（01=左耳、02=右耳）。旧映射（01→RIGHT）会把左耳
+        // 帧判成右耳——双击下一首误判为超长按时正是这一反转造成"左耳操作出音量加、
+        // 右耳操作出音量减"的方向交叉。KDoc 录制表中 tap/triple/ANC 三行的左右
+        // 标注系录制时记反，已随之修正；ramp tick 两行标注（按固件表音量方向推定）
+        // 与新映射自洽。
+        val side = when (data[start + 1].toInt() and 0xFF) {
+            0x01 -> Side.LEFT
+            0x02 -> Side.RIGHT
+            else -> return null
+        }
+        val raw = data.copyOfRange(start, start + payLen).joinToString(" ") {
+            "%02X".format(it.toInt() and 0xFF)
+        }
+        return Fields(
+            side = side,
+            cls = data[start + 3].toInt() and 0xFF,
+            code = data[start + 4].toInt() and 0xFF,
+            raw = raw,
+        )
     }
 }

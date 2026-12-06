@@ -15,9 +15,18 @@ import android.media.MediaRouter2
 import android.media.RouteDiscoveryPreference
 import android.os.SystemClock
 import moe.chenxy.oppopods.hook.Log
+import moe.chenxy.oppopods.debug.ModuleLog
+import moe.chenxy.oppopods.gesture.GestureCaptureSession
+import moe.chenxy.oppopods.gesture.GestureDispatcher
+import moe.chenxy.oppopods.gesture.GestureSide
+import moe.chenxy.oppopods.gesture.GestureState
+import moe.chenxy.oppopods.gesture.GestureStore
+import moe.chenxy.oppopods.gesture.GestureType
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -54,6 +63,10 @@ object RfcommController {
     private const val HI_RES_WRITE_WINDOW_MS = 2_000L
     /** Minimum spacing between two single-feature Hi-Res queries. */
     private const val HI_RES_QUERY_MIN_INTERVAL_MS = 300L
+    // 通话状态采样间隔（手势模块）：亮屏 2s / 通话中 5s / 灭屏非通话 30s。
+    private const val CALL_STATE_POLL_SCREEN_ON_MS = 2_000L
+    private const val CALL_STATE_POLL_IN_CALL_MS = 5_000L
+    private const val CALL_STATE_POLL_SCREEN_OFF_MS = 30_000L
     private const val SPATIAL_HANDSHAKE_WAIT_MS = 750L
 
     private class SpatialAudioSession(val socket: BluetoothSocket) {
@@ -129,6 +142,27 @@ object RfcommController {
     private var appUiActiveUntilMs = 0L
     @Volatile
     private var connectionPopupUpdatesUntilMs = 0L
+
+    // ===== 手势模块（从 2.2.90 迁移）=====
+    /** GestureStore 镜像到独立的 "oppopods_gestures" remote prefs，不能用 mPrefs 读。 */
+    private var mGesturePrefs: SharedPreferences? = null
+    private fun gesturePrefs(): SharedPreferences = mGesturePrefs ?: mPrefs
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var gestureEditHeartbeat: kotlinx.coroutines.Job? = null
+    private var callStateJob: kotlinx.coroutines.Job? = null
+
+    /** 抓包期间让路：暂停自动重连，把唯一的 RFCOMM 通道留给欢律。 */
+    @Volatile
+    private var captureYieldActive = false
+    @Volatile
+    private var melodyYieldUntil = 0L
+    private fun melodyYieldActive(): Boolean = SystemClock.elapsedRealtime() < melodyYieldUntil
+    private fun yieldActive(): Boolean = captureYieldActive || melodyYieldActive()
+
+    /** 最近一次从耳机读到的原生按键表（0x8108），供手势设置页显示。 */
+    @Volatile
+    var nativeKeyBindings: List<NativeKeyBinding> = emptyList()
 
     data class StatusSnapshot(
         val battery: BatteryParams?,
@@ -381,6 +415,99 @@ object RfcommController {
             OppoPodsAction.ACTION_CYCLE_ANC -> {
                 cycleAnc()
             }
+            // ===== 手势模块事件（从 2.2.90 迁移）=====
+            OppoPodsAction.ACTION_KEY_BINDING_SET -> {
+                val side = intent.getIntExtra("side", -1)
+                val key = intent.getIntExtra("key", -1)
+                val value = intent.getIntExtra("value", -1)
+                if (side in 1..2 && key > 0 && value in 0..0xFF) {
+                    setKeyBinding(side, key, value)
+                } else {
+                    ModuleLog.e(mContext, TAG, "按键写入广播参数非法 side=$side key=$key value=$value")
+                }
+            }
+            // 手势页进入时立即向耳机查询按键表（0x0108 → 0x8108）。socket 在本进程，
+            // 必须由本进程代发；UI 进程直接调用 queryKeyConfig() 无 socket、静默失效。
+            OppoPodsAction.ACTION_KEY_CONFIG_QUERY -> {
+                queryKeyConfig()
+            }
+            OppoPodsAction.ACTION_GESTURE_EDIT_ACTIVE -> {
+                // 用户在手势页时像欢律一样保持链路热连接：断开则立刻重连，并每 10s 探活。
+                val active = intent.getBooleanExtra("active", false)
+                gestureEditHeartbeat?.cancel()
+                if (active) {
+                    if (socket == null) scheduleReconnect("gesture edit active", immediate = true)
+                    gestureEditHeartbeat = scope.launch {
+                        while (isActive) {
+                            delay(10_000)
+                            if (socket != null) sendPacketSafe(Enums.QUERY_STATUS, "gesture edit heartbeat")
+                        }
+                    }
+                }
+                ModuleLog.i(mContext, TAG, "手势编辑模式: ${if (active) "开启（链路保活）" else "关闭（恢复正常通讯）"}")
+            }
+            OppoPodsAction.ACTION_GESTURE_CONFIG_CHANGED -> {
+                // 优先用广播携带的 JSON：本进程读不到 App 私有 prefs，远端 prefs 也曾不可靠。
+                val json = intent.getStringExtra(GestureStore.EXTRA_CONFIG_JSON)
+                val decoded = json?.let { GestureStore.decode(it) }
+                if (decoded != null) {
+                    GestureDispatcher.reset()
+                    ModuleLog.i(
+                        mContext, GestureStore.TAG,
+                        "手势配置已更新(载荷)：超长按=${decoded.superLongPressEnabled} 共 ${decoded.bindings.size} 条绑定",
+                    )
+                } else {
+                    reloadGestureConfig("手势配置已更新")
+                    logGestureStoreState()
+                }
+            }
+            OppoPodsAction.ACTION_GESTURE_CALL_STATE_CHANGED -> {
+                GestureDispatcher.setCallActive(intent.getBooleanExtra("active", false))
+            }
+            OppoPodsAction.ACTION_MELODY_YIELD -> {
+                val seconds = intent.getIntExtra("seconds", 30).coerceIn(1, 300)
+                melodyYieldUntil = SystemClock.elapsedRealtime() + seconds * 1000L
+                if (socket != null) {
+                    closeSocketOnly()
+                    ModuleLog.i(mContext, TAG, "欢律活动，模块让路 ${seconds}s")
+                }
+            }
+            OppoPodsAction.ACTION_GESTURE_CAPTURE_YIELD -> {
+                captureYieldActive = intent.getBooleanExtra(
+                    OppoPodsAction.EXTRA_GESTURE_CAPTURE_YIELD_ACTIVE, false,
+                )
+                ModuleLog.i(
+                    mContext, TAG,
+                    if (captureYieldActive) "抓包让路已开启：暂停自动重连，把 RFCOMM 通道留给欢律"
+                    else "抓包让路已结束：恢复自动重连",
+                )
+                if (!captureYieldActive && socket == null && connectionJob?.isActive != true) {
+                    scheduleReconnect("capture yield ended")
+                }
+            }
+            OppoPodsAction.ACTION_GESTURE_CAPTURE_CHANGED -> {
+                // 录入窗口在 UI 进程开，但触控帧在这里解析，标签必须跨进程同步。
+                if (intent.getBooleanExtra(OppoPodsAction.EXTRA_GESTURE_CAPTURE_OPEN, false)) {
+                    val gesture = GestureType.fromValue(intent.getStringExtra(OppoPodsAction.EXTRA_GESTURE_CAPTURE_GESTURE))
+                    val side = GestureSide.fromValue(intent.getStringExtra(OppoPodsAction.EXTRA_GESTURE_CAPTURE_SIDE))
+                    val state = GestureState.fromValue(intent.getStringExtra(OppoPodsAction.EXTRA_GESTURE_CAPTURE_STATE))
+                    if (gesture != null) {
+                        GestureCaptureSession.begin(mContext, gesture, side, state)
+                    } else {
+                        ModuleLog.w(mContext, GestureCaptureSession.TAG, "录入开始指令缺少手势参数，已忽略")
+                    }
+                } else {
+                    val session = GestureCaptureSession.finish(mContext)
+                    if (session != null) {
+                        sendAppStatusBroadcast(OppoPodsAction.ACTION_GESTURE_CAPTURE_REPORT) {
+                            putExtra(OppoPodsAction.EXTRA_GESTURE_CAPTURE_REPORT_TEXT, GestureCaptureSession.render())
+                        }
+                    }
+                }
+            }
+            OppoPodsAction.ACTION_MODULE_LOG_CLEAR -> {
+                ModuleLog.clear(mContext, "remote")
+            }
             OppoPodsAction.ACTION_CONFIG_CHANGED -> {
                 ConfigManager.refreshFromPrefs(mPrefs)
                 if (!ConfigManager.current().autoSwitchAudioOutput) {
@@ -407,6 +534,149 @@ object RfcommController {
                 sendDebugHex(hex)
             }
         }
+    }
+
+    // ===== 手势模块辅助（从 2.2.90 迁移）=====
+    /** 重读 App 写入的手势表；读取失败必须保持现有映射，绝不静默回退出厂绑定。 */
+    private fun reloadGestureConfig(reason: String) {
+        val loaded = GestureStore.load(gesturePrefs())
+        if (loaded == null) {
+            GestureStore.current().let { kept ->
+                ModuleLog.w(
+                    mContext, GestureStore.TAG,
+                    "$reason：读取失败，保持现有配置（超长按=${kept.superLongPressEnabled} 共 ${kept.bindings.size} 条绑定）",
+                )
+            }
+            return
+        }
+        GestureDispatcher.reset()
+        ModuleLog.i(
+            mContext, GestureStore.TAG,
+            "$reason：超长按=${loaded.superLongPressEnabled} 共 ${loaded.bindings.size} 条绑定",
+        )
+    }
+
+    private fun logGestureStoreState() {
+        val loaded = GestureStore.load(gesturePrefs())
+        if (loaded == null) {
+            ModuleLog.w(mContext, GestureStore.TAG, "蓝牙进程读到的手势配置：无（读取失败/未配置），生效的仍是 dispatcher 内现有表")
+            return
+        }
+        ModuleLog.i(
+            mContext, GestureStore.TAG,
+            "蓝牙进程读到的手势配置：超长按=${loaded.superLongPressEnabled} 共 ${loaded.bindings.size} 条绑定",
+        )
+    }
+
+    /**
+     * 通话状态采样：把 [android.media.AudioManager.mode] 同步给 [GestureDispatcher]，
+     * 亮屏 2s / 通话中 5s / 灭屏非通话 30s，避免旧版全天 43,200 次无谓 IPC。
+     */
+    private fun startCallStateWatcher() {
+        if (callStateJob?.isActive == true) return
+        val ctx = mContext ?: return
+        val audioManager = ctx.getSystemService(android.media.AudioManager::class.java) ?: return
+        val powerManager = ctx.getSystemService(android.os.PowerManager::class.java)
+        callStateJob = scope.launch {
+            while (isActive) {
+                val inCall = runCatching {
+                    audioManager.mode == android.media.AudioManager.MODE_IN_CALL ||
+                        audioManager.mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+                }.getOrDefault(false)
+                GestureDispatcher.setCallActive(inCall)
+                val interactive = runCatching { powerManager?.isInteractive == true }.getOrDefault(true)
+                val interval = when {
+                    inCall -> CALL_STATE_POLL_IN_CALL_MS
+                    interactive -> CALL_STATE_POLL_SCREEN_ON_MS
+                    else -> CALL_STATE_POLL_SCREEN_OFF_MS
+                }
+                delay(interval)
+            }
+        }
+    }
+
+    private fun stopCallStateWatcher() {
+        callStateJob?.cancel()
+        callStateJob = null
+        GestureDispatcher.setCallActive(false)
+    }
+
+    /** 向耳机读取当前原生按键表（0x0108 → 0x8108）。 */
+    fun queryKeyConfig() {
+        scope.launch { sendPacketSafe(Enums.QUERY_KEY_CONFIG, "key config query") }
+    }
+
+    /** 写入单个原生按键绑定到耳机固件（0x0401），带 3 次重试。 */
+    fun setKeyBinding(side: Int, key: Int, value: Int) {
+        scope.launch {
+            var sent = false
+            for (attempt in 1..3) {
+                var waited = 0
+                while (socket == null && waited < 5000) {
+                    delay(250)
+                    waited += 250
+                }
+                if (socket == null) {
+                    ModuleLog.w(mContext, TAG, "写入尝试 $attempt/3：socket 未就绪，重试")
+                    continue
+                }
+                ModuleLog.i(
+                    mContext, TAG,
+                    "写入按键绑定(尝试 $attempt/3) side=$side key=0x%04X value=0x%02X".format(key, value),
+                )
+                try {
+                    val s = socket ?: continue
+                    s.outputStream.write(Enums.buildSetKeyConfig(side, key, value))
+                    s.outputStream.flush()
+                    sent = true
+                    break
+                } catch (e: IOException) {
+                    ModuleLog.w(mContext, TAG, "写入尝试 $attempt/3 失败: ${e.javaClass.simpleName}: ${e.message}")
+                }
+            }
+            if (!sent) ModuleLog.e(mContext, TAG, "按键绑定写入失败（3 次均未发送）")
+            // 写完后主动回读，UI 靠 0x8108 广播刷新「写入中…」标记。
+            if (sent) delay(200)
+            queryKeyConfig()
+        }
+    }
+
+    /** 解码 0x8108 按键表并推给 UI；返回 true 表示该包已被认领。 */
+    private fun handleKeyConfigResponse(packet: ByteArray): Boolean {
+        val cmd = if (packet.size >= 6) {
+            (packet[4].toInt() and 0xFF) or ((packet[5].toInt() and 0xFF) shl 8)
+        } else -1
+        if (cmd != Cmd.KEY_CONFIG_RESPONSE || packet.size < 9) return false
+        val payLen = (packet[7].toInt() and 0xFF) or ((packet[8].toInt() and 0xFF) shl 8)
+        val payload = packet.copyOfRange(9, minOf(9 + payLen, packet.size))
+        ModuleLog.i(mContext, TAG, "按键配置表(0x8108) payLen=$payLen size=${payload.size}")
+        if (payload.size >= 2) {
+            val count = payload[1].toInt() and 0xFF
+            var off = 2
+            val decoded = mutableListOf<NativeKeyBinding>()
+            repeat(count) {
+                if (off + 4 > payload.size) return@repeat
+                val sideByte = payload[off].toInt() and 0xFF
+                val key = ((payload[off + 1].toInt() and 0xFF) shl 8) or (payload[off + 2].toInt() and 0xFF)
+                val value = payload[off + 3].toInt() and 0xFF
+                decoded.add(NativeKeyBinding(sideByte, key, value))
+                off += 4
+            }
+            nativeKeyBindings = decoded
+            val records = decoded.joinToString(";") { "${it.side},${it.key},${it.value}" }
+            runCatching { mPrefs.edit().putString("native_key_bindings", records).commit() }
+            // Ungated 广播：sendAppStatusBroadcast 的 75s 前台窗口会丢掉按键表更新。
+            runCatching {
+                mContext?.sendBroadcast(
+                    Intent(OppoPodsAction.ACTION_NATIVE_KEY_CONFIG)
+                        .setPackage(BuildConfig.APPLICATION_ID)
+                        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                        .putExtra("records", records),
+                )
+            }.onFailure { ModuleLog.e(mContext, TAG, "按键表广播失败: ${it.javaClass.simpleName}: ${it.message}") }
+            ModuleLog.i(mContext, TAG, "nativeKeyBindings 已更新 size=${decoded.size}")
+        }
+        return true
     }
 
     fun currentStatusSnapshot(): StatusSnapshot {
@@ -517,20 +787,33 @@ object RfcommController {
             result.right != null,
             0
         )
-        val case = if (result.case != null) {
-            lastKnownCaseBattery = result.case.level
-            lastKnownCaseCharging = result.case.isCharging
+        // 真机核实：耳机出盒时固件仍上报盒字段但电量为 0，而非省略该字段。
+        // 只有电量>0 或在充电才视为有效盒数据；0 值不覆盖记忆。
+        val validCase = result.case?.takeIf { it.level > 0 || it.isCharging }
+        val case = if (validCase != null) {
+            lastKnownCaseBattery = validCase.level
+            lastKnownCaseCharging = validCase.isCharging
+            // 盒电量只能经入盒耳机上报。按需求：出盒后记住出盒瞬间的盒电量并一直显示，
+            // 不考虑盒子待机消耗。注意 prefs 是 LSPosed remote prefs（实测仅可靠支持
+            // String/Boolean），因此盒电量以 String 存储；失败打日志而非静默吞掉。
+            runCatching {
+                mPrefs.edit()
+                    .putString("last_case_battery", validCase.level.toString())
+                    .putBoolean("last_case_charging", validCase.isCharging)
+                    .apply()
+            }.onFailure { Log.w(TAG, "persist last case battery failed", it) }
             PodParams(
-                result.case.level,
-                result.case.isCharging,
+                validCase.level,
+                validCase.isCharging,
                 true,
                 0
             )
         } else {
+            // 耳机出盒后：回退到记忆值并标记为可显示，无任何记忆（值<=0）时 UI 显示 "-"。
             PodParams(
                 lastKnownCaseBattery,
                 lastKnownCaseCharging,
-                false,
+                lastKnownCaseBattery > 0,
                 0
             )
         }
@@ -675,7 +958,13 @@ object RfcommController {
     fun isTrackingPod(device: BluetoothDevice? = null): Boolean =
         isConnected && (device == null || (::mDevice.isInitialized && mDevice.address == device.address))
 
-    fun connectPod(context: Context, device: BluetoothDevice, prefs: SharedPreferences, appRequested: Boolean = false) {
+    fun connectPod(
+        context: Context,
+        device: BluetoothDevice,
+        prefs: SharedPreferences,
+        appRequested: Boolean = false,
+        gesturePrefs: SharedPreferences? = null,
+    ) {
         connectionJob?.cancel()
         reconnectJob?.cancel()
         readerJob?.cancel()
@@ -691,8 +980,15 @@ object RfcommController {
         cachedDeviceName = device.name ?: ""
         mShowedConnectedToast = false
         currentBatteryParams = BatteryParams()
-        lastKnownCaseBattery = 0
-        lastKnownCaseCharging = false
+        // 盒电量记忆跨连接保留：优先用内存值（断连不清零），仅当 prefs 里有有效记录(>0)
+        // 才覆盖——防止 remote prefs 读取失败时用 0 抹掉内存中的正确记忆。
+        runCatching {
+            val saved = prefs.getString("last_case_battery", null)?.toIntOrNull() ?: 0
+            if (saved > 0) {
+                lastKnownCaseBattery = saved
+                lastKnownCaseCharging = prefs.getBoolean("last_case_charging", false)
+            }
+        }.onFailure { Log.w(TAG, "restore last case battery failed", it) }
         currentProductId = null
         artworkColor = null
         artworkConnectedAt = System.currentTimeMillis()
@@ -700,7 +996,10 @@ object RfcommController {
         if (appRequested) {
             markAppUiActive()
         }
+        mGesturePrefs = gesturePrefs
         ConfigManager.refreshFromPrefs(mPrefs)
+        reloadGestureConfig("连接建立")
+        startCallStateWatcher()
         autoGameModeEnabled = ConfigManager.autoGameMode()
         Log.d(TAG, "Adaptive support initial: ${currentCapabilities().adaptiveSupported}")
         Log.d(TAG, "Auto game mode initial: $autoGameModeEnabled")
@@ -724,6 +1023,15 @@ object RfcommController {
                 this.addAction(OppoPodsAction.ACTION_FIND_EARBUDS_SET)
                 this.addAction(OppoPodsAction.ACTION_HI_RES_SET)
                 this.addAction(OppoPodsAction.ACTION_CYCLE_ANC)
+                this.addAction(OppoPodsAction.ACTION_KEY_BINDING_SET)
+                this.addAction(OppoPodsAction.ACTION_KEY_CONFIG_QUERY)
+                this.addAction(OppoPodsAction.ACTION_GESTURE_EDIT_ACTIVE)
+                this.addAction(OppoPodsAction.ACTION_GESTURE_CONFIG_CHANGED)
+                this.addAction(OppoPodsAction.ACTION_GESTURE_CALL_STATE_CHANGED)
+                this.addAction(OppoPodsAction.ACTION_GESTURE_CAPTURE_CHANGED)
+                this.addAction(OppoPodsAction.ACTION_GESTURE_CAPTURE_YIELD)
+                this.addAction(OppoPodsAction.ACTION_MELODY_YIELD)
+                this.addAction(OppoPodsAction.ACTION_MODULE_LOG_CLEAR)
                 this.addAction(OppoPodsAction.ACTION_CONFIG_CHANGED)
                 this.addAction(OppoPodsAction.ACTION_RFCOMM_LOG_CONNECT)
                 this.addAction(OppoPodsAction.ACTION_RFCOMM_LOG_DISCONNECT)
@@ -905,6 +1213,7 @@ object RfcommController {
                 // advertised list (minus 0xFx debug channels) in handleOppoPacket.
                 sendPacketSafe(Enums.QUERY_NOTIFICATION_SUPPORT)
                 delay(50)
+                queryKeyConfig()
                 sendStatusQueryPackets(immediateReconnect = false)
 
                 scheduleAutoGameModeOnConnect(waitForProductId = true)
@@ -955,6 +1264,11 @@ object RfcommController {
             delay(AUTO_RECONNECT_DELAY_MS)
             reconnectJob = null
             reconnectPending = false
+            if (yieldActive()) {
+                reconnectPending = true
+                ModuleLog.w(mContext, TAG, "重连延迟到点但让路中（抓包/欢律），暂缓连接")
+                return@launch
+            }
             connectRfcomm()
         }
     }
@@ -1001,6 +1315,7 @@ object RfcommController {
                         for (packet in framer.append(buffer, bytesRead)) {
                             if (socket !== activeSocket) break
                             RfcommLog.d(mContext, "RFCOMM/RX", packet.toHexString(HexFormat.UpperCase))
+                            ModuleLog.d(mContext, "OppoPods-AT", "RX ${packet.size}B ${packet.toHexString(HexFormat.UpperCase)}")
                             finder.onPacket(packet)
                             engine.onPacket(packet)
                             if (CalibrationProtocol.isCalibrationEvent(packet)) continue
@@ -1030,6 +1345,10 @@ object RfcommController {
     private fun handleOppoPacket(packet: ByteArray, session: SpatialAudioSession, finder: FindEarbudsController) {
         Log.v(TAG, "Received: ${packet.toHexString(HexFormat.UpperCase)}")
 
+        // 触控帧复用 0x0204 + 0xF1 标记，必须在 SmartAncLevelParser 之前认领。
+        if (GestureDispatcher.handle(mContext, gesturePrefs(), packet)) return
+        // 原生按键表回读（0x8108）
+        if (handleKeyConfigResponse(packet)) return
         RemoteCapabilityParser.supportsHeadsetSpatialType(packet)?.let { supported ->
             session.supportsSpatialType.value = supported
             Log.d(TAG, "Remote spatial type protocol supported=$supported")
@@ -1338,6 +1657,8 @@ object RfcommController {
         reconnectPending = false
 
         closeSocketOnly()
+        stopCallStateWatcher()
+        GestureDispatcher.reset()
 
         mContext?.let {
             stopRoutesScan()
@@ -1368,8 +1689,7 @@ object RfcommController {
         lastHiResWriteMs = 0L
         currentProductId = null
         artworkColor = null
-        lastKnownCaseBattery = 0
-        lastKnownCaseCharging = false
+        // 断连不清除盒电量记忆：耳机出盒/断连后 UI 继续显示出盒前记录的盒电量
         changeUIConnectionState("disconnected")
         cachedDeviceName = ""
         mContext = null
@@ -1788,6 +2108,10 @@ object RfcommController {
         sendPacketSafe(Enums.QUERY_ANC, reason)
         delay(50)
         sendPacketSafe(Enums.QUERY_EQ, reason)
+        // Key/gesture binding table (0x0108 → 0x8108)。与 v2.2.90 保持一致：
+        // 每次状态刷新顺带刷新原生按键表，手势页不必依赖连接瞬间的唯一一次查询。
+        delay(50)
+        sendPacketSafe(Enums.QUERY_KEY_CONFIG, reason)
         if (currentCapabilities().customEqSupported) {
             delay(50)
             sendPacketSafe(OppoPackets.buildQueryAllEqualizers(), reason)
@@ -1902,3 +2226,6 @@ object RfcommController {
         throw NoSuchMethodException(methodName)
     }
 }
+
+/** 原生按键表的一行：side=1左/2右，key=0x0101..0x0106，value=功能码。 */
+data class NativeKeyBinding(val side: Int, val key: Int, val value: Int)

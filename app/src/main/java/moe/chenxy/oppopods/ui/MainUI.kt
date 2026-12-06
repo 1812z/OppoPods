@@ -68,6 +68,11 @@ import moe.chenxy.oppopods.pods.EqDevicePreset
 import moe.chenxy.oppopods.pods.WearState
 import moe.chenxy.oppopods.pods.FindEarbudsState
 import moe.chenxy.oppopods.pods.WearStatus
+import moe.chenxy.oppopods.debug.ModuleLog
+import moe.chenxy.oppopods.gesture.GestureCaptureSession
+import moe.chenxy.oppopods.gesture.GestureSignalTracker
+import moe.chenxy.oppopods.gesture.GestureStore
+import moe.chenxy.oppopods.ui.pages.GesturePage
 import moe.chenxy.oppopods.pods.detectDeviceCapabilities
 import moe.chenxy.oppopods.ui.pages.AboutPage
 import moe.chenxy.oppopods.ui.pages.ConnectionPopupSettingsPage
@@ -115,6 +120,8 @@ sealed interface Screen : NavKey {
     data object Theme : Screen
     @Serializable
     data object BehaviorSettings : Screen
+    @Serializable
+    data object GestureSettings : Screen
     @Serializable
     data object DeviceInterconnectionSettings : Screen
     @Serializable
@@ -197,6 +204,9 @@ fun MainUI(
     val pageBottomContentPadding = 28.dp
     // Auto game mode preference (persisted)
     val prefs = remember { context.getSharedPreferences(ConfigManager.PREFS_NAME, Context.MODE_PRIVATE) }
+    val gesturePrefs = remember { context.getSharedPreferences(GestureStore.PREFS_NAME, Context.MODE_PRIVATE) }
+    // 读取失败时回退到当前生效配置，绝不静默 new 一份出厂绑定覆盖用户设置。
+    val gestureConfig = remember { mutableStateOf(GestureStore.load(gesturePrefs) ?: GestureStore.current()) }
     val popupSettings = rememberConnectionPopupSettings(prefs)
     var notificationPopupBottom by remember(prefs) { mutableStateOf(NotificationPopupBottom.load(prefs)) }
     val appConfig = remember { ConfigManager.refreshFromPrefs(prefs) }
@@ -431,6 +441,25 @@ fun MainUI(
                         gameMode.value = p1.getBooleanExtra("enabled", false)
                     }
 
+                    // 手势绑定的「游戏模式」在 App 进程执行（蓝牙进程没有 App 状态）。
+                    OppoPodsAction.ACTION_GESTURE_TOGGLE_GAME_MODE -> {
+                        val target = !gameMode.value
+                        gameMode.value = target
+                        Intent(OppoPodsAction.ACTION_GAME_MODE_SET).apply {
+                            putExtra("enabled", target)
+                            setPackage("com.android.bluetooth")
+                            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                            context.sendBroadcast(this)
+                        }
+                    }
+
+                    // 录入报告由蓝牙进程生成，覆盖 UI 侧（可能为空）的副本，导出才有内容。
+                    OppoPodsAction.ACTION_GESTURE_CAPTURE_REPORT -> {
+                        GestureCaptureSession.applyRemoteReport(
+                            p1.getStringExtra(OppoPodsAction.EXTRA_GESTURE_CAPTURE_REPORT_TEXT),
+                        )
+                    }
+
                     OppoPodsAction.ACTION_PODS_TRANSPARENCY_VOCAL_ENHANCEMENT_CHANGED -> {
                         transparencyVocalEnhancement.value = p1.getBooleanExtra("enabled", false)
                     }
@@ -605,6 +634,8 @@ fun MainUI(
             addAction(OppoPodsAction.ACTION_PODS_CONNECTION_STATE_CHANGED)
             addAction(OppoPodsAction.ACTION_PODS_DISCONNECTED)
             addAction(OppoPodsAction.ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE)
+            addAction(OppoPodsAction.ACTION_GESTURE_TOGGLE_GAME_MODE)
+            addAction(OppoPodsAction.ACTION_GESTURE_CAPTURE_REPORT)
             addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
             addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
             addAction(BluetoothLeAudio.ACTION_LE_AUDIO_CONNECTION_STATE_CHANGED)
@@ -613,6 +644,8 @@ fun MainUI(
             addAction(BluetoothDevice.ACTION_UUID)
         }, Context.RECEIVER_EXPORTED)
 
+        // 抓包让路必须在 UI Init 之前恢复，否则本次启动就会抢走欢律的 RFCOMM 通道。
+        GestureSignalTracker.restoreIfEnabled(context)
         sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_PODS_UI_INIT)
 
         onDispose {
@@ -626,6 +659,8 @@ fun MainUI(
 
     LaunchedEffect(Unit) {
         while (true) {
+            // 蓝牙进程可能独立重启，抓包让路状态需要周期性重申。
+            GestureSignalTracker.rebroadcastYield(context)
             sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_PODS_UI_INIT)
             sendBluetoothModuleBroadcast(context, OppoPodsAction.ACTION_REFRESH_STATUS)
             delay(30_000L)
@@ -885,6 +920,82 @@ fun MainUI(
         }
     }
 
+    /**
+     * 大师调音：改为跳转小米「音质音效」（从 2.2.90 迁移）。
+     *
+     * Activity 类名随 HyperOS 版本变化，硬编码易失效，故运行时动态发现：
+     * misound 启动页优先 → 名字含 sound/effect 的导出 Activity（排除录制/声纹页）
+     * → ACTION_SOUND_SETTINGS → MiuiHeadsetActivity → 蓝牙设置总页兜底。
+     * 显式组件不能用 resolveActivity 预检（Android 11+ 包可见性会误判为不可解析），
+     * 因此直接 startActivity + try-catch，失败再走下一个候选。
+     */
+    @SuppressLint("MissingPermission")
+    fun openSystemAudioSettings() {
+        val tag = "OppoPods-UI"
+        val address = connectedDeviceAddress
+        if (address.isBlank()) {
+            ModuleLog.w(context, tag, "大师调音跳转失败：无已连接设备地址")
+            Toast.makeText(context, R.string.connect_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val device = runCatching { BluetoothAdapter.getDefaultAdapter()?.getRemoteDevice(address) }.getOrNull()
+        if (device == null) {
+            ModuleLog.w(context, tag, "大师调音跳转失败：蓝牙设备解析失败 address=$address")
+            Toast.makeText(context, R.string.connect_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val misoundIntents = runCatching {
+            val pm = context.packageManager
+            val launch = pm.getLaunchIntentForPackage("com.miui.misound")
+            val pkg = runCatching { pm.getPackageInfo("com.miui.misound", PackageManager.GET_ACTIVITIES) }.getOrNull()
+            val keyword = pkg?.activities
+                ?.filter { it.exported }
+                ?.filter {
+                    val n = it.name.lowercase()
+                    (n.contains("sound") || n.contains("effect")) &&
+                        !n.contains("record") && !n.contains("voiceprint") &&
+                        !n.contains("train") && !n.contains("capture")
+                }
+                ?.firstOrNull()
+                ?.let { Intent().setClassName("com.miui.misound", it.name) }
+            listOfNotNull(launch, keyword)
+        }.getOrDefault(emptyList())
+        val candidates = buildList {
+            addAll(misoundIntents.map { it to "com.miui.misound" })
+            add(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS) to "ACTION_SOUND_SETTINGS")
+            add(
+                Intent().apply {
+                    setClassName("com.android.settings", "com.android.settings.bluetooth.MiuiHeadsetActivity")
+                    putExtra("android.bluetooth.device.extra.DEVICE", device)
+                    putExtra("bluetoothaddress", device.address)
+                    putExtra("MIUI_HEADSET_SUPPORT", ConfigManager.fakeSupport())
+                    putExtra("COME_FROM", "MIUI_BLUETOOTH_SETTINGS")
+                    putExtra("DEVICE_ID", ConfigManager.fakeDeviceId())
+                } to "MiuiHeadsetActivity"
+            )
+        }
+        for ((intent, label) in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val started = runCatching {
+                context.startActivity(intent)
+                true
+            }.onFailure {
+                ModuleLog.w(context, tag, "大师调音跳转: $label 启动失败: ${it.javaClass.simpleName}: ${it.message}")
+            }.getOrDefault(false)
+            if (started) {
+                ModuleLog.i(context, tag, "大师调音跳转: 已启动 $label")
+                return
+            }
+        }
+        ModuleLog.w(context, tag, "大师调音跳转: 全部候选失败，退到蓝牙设置总页")
+        val fallback = Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+            putExtra("android.bluetooth.device.extra.DEVICE", device)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(fallback) }
+            .onFailure { ModuleLog.w(context, tag, "蓝牙设置总页也启动失败: ${it.javaClass.simpleName}: ${it.message}") }
+    }
+
     fun refreshStatus() {
         if (hookConnected.value) {
             context.sendBroadcast(Intent(OppoPodsAction.ACTION_REFRESH_STATUS).apply {
@@ -961,7 +1072,7 @@ fun MainUI(
                 equalizerVisible = displayCapabilities.eqPresets.isNotEmpty() ||
                     displayCapabilities.customEqSupported,
                 dualDeviceSupported = displayCapabilities.dualDeviceSupported,
-                onOpenEqualizer = { backStack.openScreen(Screen.Main, Screen.Equalizer) },
+                onOpenEqualizer = { openSystemAudioSettings() },
                 onOpenMoreFeatures = {
                     if (connectedDeviceAddress.isNotBlank()) {
                         backStack.openScreen(Screen.Main, Screen.MoreEarphoneFeatures(connectedDeviceAddress))
@@ -1007,6 +1118,7 @@ fun MainUI(
                 onOpenSuperIsland = { backStack.openScreen(Screen.Main, Screen.SuperIslandSettings) },
                 onOpenDeviceInterconnection = { backStack.openScreen(Screen.Main, Screen.DeviceInterconnectionSettings) },
                 onOpenBehavior = { backStack.openScreen(Screen.Main, Screen.BehaviorSettings) },
+                onOpenGesture = { backStack.openScreen(Screen.Main, Screen.GestureSettings) },
                 onOpenMiscellaneous = { backStack.openScreen(Screen.Main, Screen.MiscellaneousSettings) },
                 onOpenTheme = { backStack.openScreen(Screen.Main, Screen.Theme) },
                 onOpenLeAudio = { backStack.openScreen(Screen.Main, Screen.LeAudio) },
@@ -1145,6 +1257,27 @@ fun MainUI(
                 },
                 onBack = { backStack.closeScreen(Screen.BehaviorSettings) },
             )
+        }
+        // 手势设置（从 2.2.90 迁移，入口位于「设置 - 耳机」）
+        entry<Screen.GestureSettings> {
+            AppearanceDetailScaffold(
+                title = stringResource(R.string.gesture_title),
+                onBack = { backStack.closeScreen(Screen.GestureSettings) },
+                scrollBehavior = MiuixScrollBehavior(),
+            ) { padding ->
+                GesturePage(
+                    modifier = Modifier.fillMaxSize().overScrollVertical(),
+                    contentPadding = PaddingValues(
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + pageBottomContentPadding,
+                    ),
+                    config = gestureConfig.value,
+                    captureEventCount = GestureSignalTracker.snapshot().size,
+                    onConfigChange = {
+                        gestureConfig.value = GestureStore.save(context, gesturePrefs, xposedService, it)
+                    },
+                )
+            }
         }
         entry<Screen.MiscellaneousSettings> {
             MiscellaneousSettingsPage(

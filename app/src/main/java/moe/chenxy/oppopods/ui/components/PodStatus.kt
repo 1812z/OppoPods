@@ -106,7 +106,9 @@ private fun BatteryColumn(
         lastKnownLevel = level
     }
 
-    val displayLevel = if (isConnected) "$level%" else "-"
+    // isConnected 且有有效电量(>0)才显示百分比；盒电量出盒后由控制器回填记忆值，
+    // 无记忆(0)时仍显示 "-"，避免误显示 0%
+    val displayLevel = if (isConnected && level > 0) "$level%" else "-"
     val iconLevel = if (isConnected) level else lastKnownLevel
 
     // Pad short labels (左/右) to match width of longest label (耳机盒) using ideographic spaces
