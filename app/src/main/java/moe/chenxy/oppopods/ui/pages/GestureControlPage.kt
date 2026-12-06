@@ -35,6 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import moe.chenxy.oppopods.R
+import moe.chenxy.oppopods.artwork.EarphonePref
+import moe.chenxy.oppopods.artwork.ui.GestureEarbudPreview
 import moe.chenxy.oppopods.pods.GestureAssignment
 import moe.chenxy.oppopods.pods.GestureCapability
 import moe.chenxy.oppopods.pods.GestureNoiseMode
@@ -61,10 +63,13 @@ internal fun GestureControlPage(
     address: String,
     connected: Boolean,
     capability: GestureCapability,
+    earphone: EarphonePref?,
     contentPadding: PaddingValues,
 ) {
     val context = LocalContext.current
     var side by rememberSaveable(address) { mutableIntStateOf(1) }
+    var leftPreviewAction by rememberSaveable(address) { mutableIntStateOf(0) }
+    var rightPreviewAction by rememberSaveable(address) { mutableIntStateOf(0) }
     var assignments by remember(address, connected, capability) { mutableStateOf<List<GestureAssignment>?>(null) }
     var cycles by remember(address, connected, capability) { mutableStateOf(emptyMap<Int, Int>()) }
     var pending by remember(address, connected, capability) { mutableStateOf<GestureChange?>(null) }
@@ -166,79 +171,101 @@ internal fun GestureControlPage(
         ) { tabSide ->
             val active = tabSide == side
             val editable = connected && active
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!connected) item {
-                    Text(
-                        text = stringResource(R.string.calibration_connection_required),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-                if (connected && loadingTimedOut) item {
-                    AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp)) {
-                        EarphoneFeatureLink(
-                            title = R.string.gesture_retry,
-                            enabled = active,
-                            onOpen = { loadAttempt++ },
+            val previewAction = if (tabSide == 1) leftPreviewAction else rightPreviewAction
+            val previewRow = if (previewAction == 0) {
+                capability.rows.firstOrNull { !it.isCall && it.wireAction == 1 }
+            } else {
+                capability.rows.firstOrNull { it.action == previewAction }
+            }
+            fun showPreview(row: GestureRow) {
+                if (!editable) return
+                if (tabSide == 1) leftPreviewAction = row.action else rightPreviewAction = row.action
+            }
+            Column(Modifier.fillMaxSize()) {
+                GestureEarbudPreview(
+                    earphone = earphone,
+                    side = tabSide,
+                    action = (previewRow?.action ?: 1).takeIf { connected },
+                    wireAction = (previewRow?.wireAction ?: 16).takeIf { connected },
+                    playing = editable,
+                    description = stringResource(if (tabSide == 1) R.string.gesture_left else R.string.gesture_right),
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!connected) item {
+                        Text(
+                            text = stringResource(R.string.calibration_connection_required),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
-                }
-                for (isCall in listOf(false, true)) {
-                    val rows = capability.rows.filter { it.isCall == isCall }
-                    if (rows.isEmpty()) continue
-                    item {
-                        if (isCall) Text(
-                            text = stringResource(R.string.gesture_calls),
-                            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-                        )
+                    if (connected && loadingTimedOut) item {
                         AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp)) {
-                            for (row in rows) {
-                                val title = stringResource(row.label())
-                                val current = assignments?.functionFor(row, tabSide)
-                                if (row.functions.isNotEmpty()) key(editable) {
-                                    AppearanceDropdown(
-                                        title = title,
-                                        items = row.functions.map { stringResource(functionLabel(it)) },
-                                        selectedIndex = row.functions.indexOf(current),
-                                        enabled = editable && assignments != null && pending == null,
-                                        onSelectedIndexChange = { index ->
-                                            val function = row.functions[index]
-                                            if (editable && pending == null && current != function) {
-                                                pending = GestureChange.Function(row, tabSide, function)
-                                                send("function") {
-                                                    putExtra("side", tabSide)
-                                                    putExtra("action", row.action)
-                                                    putExtra("call", row.isCall)
-                                                    putExtra("function", function)
+                            EarphoneFeatureLink(
+                                title = R.string.gesture_retry,
+                                enabled = active,
+                                onOpen = { loadAttempt++ },
+                            )
+                        }
+                    }
+                    for (isCall in listOf(false, true)) {
+                        val rows = capability.rows.filter { it.isCall == isCall }
+                        if (rows.isEmpty()) continue
+                        item {
+                            if (isCall) Text(
+                                text = stringResource(R.string.gesture_calls),
+                                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                            )
+                            AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                                for (row in rows) {
+                                    val title = stringResource(row.label())
+                                    val current = assignments?.functionFor(row, tabSide)
+                                    if (row.functions.isNotEmpty()) key(editable) {
+                                        AppearanceDropdown(
+                                            title = title,
+                                            items = row.functions.map { stringResource(functionLabel(it)) },
+                                            selectedIndex = row.functions.indexOf(current),
+                                            enabled = editable && assignments != null && pending == null,
+                                            onExpandedChange = { if (it) showPreview(row) },
+                                            onSelectedIndexChange = { index ->
+                                                val function = row.functions[index]
+                                                if (editable && pending == null && current != function) {
+                                                    pending = GestureChange.Function(row, tabSide, function)
+                                                    send("function") {
+                                                        putExtra("side", tabSide)
+                                                        putExtra("action", row.action)
+                                                        putExtra("call", row.isCall)
+                                                        putExtra("function", function)
+                                                    }
                                                 }
-                                            }
-                                        },
-                                    )
-                                }
-                                if (row.editsNoiseCycle &&
-                                    (current == 8 || row.functions.isEmpty() || assignments == null)
-                                ) {
-                                    val type = capability.cycleType(tabSide)
-                                    val pendingCycle = (pending as? GestureChange.Cycle)?.takeIf { it.type == type }
-                                    GestureCycleDropdown(
-                                        title = if (row.functions.isEmpty()) title else stringResource(R.string.gesture_cycle),
-                                        modes = capability.noiseModes,
-                                        mask = pendingCycle?.mask ?: cycles[type],
-                                        enabled = editable && (row.functions.isEmpty() || current == 8),
-                                        canChange = pending == null,
-                                        onChange = { mask ->
-                                            if (editable && pending == null && capability.supportsCycle(mask)) {
-                                                pending = GestureChange.Cycle(type, mask)
-                                                send("cycle") {
-                                                    putExtra("side", tabSide)
-                                                    putExtra("mask", mask)
+                                            },
+                                        )
+                                    }
+                                    if (row.editsNoiseCycle &&
+                                        (current == 8 || row.functions.isEmpty() || assignments == null)
+                                    ) {
+                                        val type = capability.cycleType(tabSide)
+                                        val pendingCycle = (pending as? GestureChange.Cycle)?.takeIf { it.type == type }
+                                        GestureCycleDropdown(
+                                            title = if (row.functions.isEmpty()) title else stringResource(R.string.gesture_cycle),
+                                            modes = capability.noiseModes,
+                                            mask = pendingCycle?.mask ?: cycles[type],
+                                            enabled = editable && (row.functions.isEmpty() || current == 8),
+                                            canChange = pending == null,
+                                            onOpen = { showPreview(row) },
+                                            onChange = { mask ->
+                                                if (editable && pending == null && capability.supportsCycle(mask)) {
+                                                    pending = GestureChange.Cycle(type, mask)
+                                                    send("cycle") {
+                                                        putExtra("side", tabSide)
+                                                        putExtra("mask", mask)
+                                                    }
                                                 }
-                                            }
-                                        },
-                                    )
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -256,6 +283,7 @@ private fun GestureCycleDropdown(
     mask: Int?,
     enabled: Boolean,
     canChange: Boolean,
+    onOpen: () -> Unit,
     onChange: (Int) -> Unit,
 ) {
     val allowed = modes.fold(0) { result, mode -> result or mode.bit }
@@ -267,6 +295,7 @@ private fun GestureCycleDropdown(
             .joinToString(stringResource(R.string.gesture_mode_separator))
             .ifEmpty { stringResource(R.string.gesture_cycle_hint) },
         enabled = enabled && mask != null,
+        onOpen = onOpen,
         items = modes.mapIndexed { i, mode ->
             val next = selected xor mode.bit
             DropdownItem(

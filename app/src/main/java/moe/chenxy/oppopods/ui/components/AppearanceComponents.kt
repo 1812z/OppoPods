@@ -419,6 +419,7 @@ internal fun AppearanceDropdown(
     startAction: (@Composable () -> Unit)? = null,
     insideMargin: PaddingValues = AppearanceItemMargin,
     enabled: Boolean = true,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val backdrop = appearanceBackdrop()
     GlassDropdownPreference(
@@ -433,6 +434,7 @@ internal fun AppearanceDropdown(
         startAction = startAction,
         insideMargin = insideMargin,
         onSelectedIndexChange = onSelectedIndexChange,
+        onExpandedChange = onExpandedChange,
     )
 }
 

@@ -33,7 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.chenxy.oppopods.R
-import moe.chenxy.oppopods.artwork.PodImageResource
+import moe.chenxy.oppopods.artwork.ControlArtwork
 import moe.chenxy.oppopods.pods.DeviceModelRegistry
 import moe.chenxy.oppopods.artwork.MelodyImageCandidate
 import moe.chenxy.oppopods.artwork.MelodyArtworkImporter
@@ -53,7 +53,7 @@ internal fun MelodyImageImportDialog(
     targetName: String,
     saving: Boolean,
     onDismissRequest: () -> Unit,
-    onImport: (Map<PodImageResource, ByteArray>) -> Unit,
+    onImport: (ControlArtwork) -> Unit,
 ) {
     if (!show) return
     var candidates by remember { mutableStateOf<List<MelodyImageCandidate>>(emptyList()) }
@@ -129,8 +129,8 @@ internal fun MelodyImageImportDialog(
                         importFailed = false
                         scope.launch {
                             try {
-                                val images = withContext(Dispatchers.IO) { MelodyArtworkImporter.readImages(candidate) }
-                                if (images.size == PodImageResource.entries.size) onImport(images)
+                                val artwork = withContext(Dispatchers.IO) { MelodyArtworkImporter.readControl(candidate) }
+                                if (artwork != null) onImport(artwork)
                                 else importFailed = true
                             } finally {
                                 importing = false

@@ -115,6 +115,9 @@ dependencies {
 
     // MIUIX
     implementation(libs.miuix)
+    implementation(libs.lottie.compose)
+    // Lottie's Okio dependency references javax.annotation.Nullable.
+    runtimeOnly(libs.jsr305)
     implementation(libs.miuix.preference)
     implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.blur)

@@ -39,7 +39,7 @@ internal class HeyMelodyArtworkClient(private val network: Network) {
         private const val MAX_MEMBERS = 2048
     }
 
-    fun downloadImages(productId: String, color: Int, target: File): Map<PodImageResource, ByteArray>? {
+    fun downloadControl(productId: String, color: Int, target: File): ControlArtwork? {
         return if (downloadResource(productId, color, target, model = false)) readControl(target) else null
     }
 
@@ -130,7 +130,7 @@ internal class HeyMelodyArtworkClient(private val network: Network) {
         }
     }
 
-    private fun readControl(zip: File): Map<PodImageResource, ByteArray>? = runCatching {
+    private fun readControl(zip: File): ControlArtwork? = runCatching {
         ZipFile(zip).use { archive ->
             if (archive.size() > MAX_MEMBERS) return null
             val config = readEntryBytes(archive, "config.json", MAX_METADATA) ?: return null
@@ -148,7 +148,12 @@ internal class HeyMelodyArtworkClient(private val network: Network) {
             val detail = image("detailImageRes") ?: image("boxImageRes") ?: return null
             val left = image("leftImageRes") ?: return null
             val right = image("rightImageRes") ?: return null
-            mapOf(PodImageResource.BOX to detail, PodImageResource.LEFT to left, PodImageResource.RIGHT to right)
+            ControlArtwork(
+                images = mapOf(PodImageResource.BOX to detail, PodImageResource.LEFT to left, PodImageResource.RIGHT to right),
+                previews = GestureArtwork.readPreviews(root) { path ->
+                    runCatching { readEntryBytes(archive, path, GestureArtwork.MAX_PREVIEW_BYTES.toLong()) }.getOrNull()
+                },
+            )
         }
     }.onFailure { Log.w(TAG, "Could not read artwork package", it) }.getOrNull()
 

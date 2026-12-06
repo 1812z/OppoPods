@@ -1,8 +1,8 @@
 package moe.chenxy.oppopods.artwork
 
 import android.util.Log
-import java.io.ByteArrayOutputStream
 import moe.chenxy.oppopods.utils.RootManager
+import org.json.JSONObject
 
 internal data class MelodyImageCandidate(
     val label: String,
@@ -17,6 +17,9 @@ internal object MelodyArtworkImporter {
     private const val TAG = "OppoPods-MelodyImport"
     private val melodyImagePathRegex = Regex(
         "^/(data/(data|user/\\d+|user_de/\\d+)|data_mirror/data_(ce|de)/null/\\d+)/com\\.heytap\\.headset/files/melody-model-download/control_[A-Za-z0-9_-]+/res/image/img_(detail|left|right)\\.png$"
+    )
+    private val melodyControlPathRegex = Regex(
+        "^/(data/(data|user/\\d+|user_de/\\d+)|data_mirror/data_(ce|de)/null/\\d+)/com\\.heytap\\.headset/files/melody-model-download/control_[A-Za-z0-9_-]+/(config\\.json|res/raw/[A-Za-z0-9_-]+\\.json)$"
     )
     private val melodyDirPathRegex = Regex(
         "^/(data/(data|user/\\d+|user_de/\\d+)|data_mirror/data_(ce|de)/null/\\d+)/com\\.heytap\\.headset/files/melody-model-download$"
@@ -65,30 +68,43 @@ internal object MelodyArtworkImporter {
     }
 
     private fun readMelodyImage(path: String): ByteArray? {
-        if (!path.matches(melodyImagePathRegex)) {
-            return null
-        }
+        if (!path.matches(melodyImagePathRegex)) return null
+        return readFile(path, 8 * 1024 * 1024)
+    }
+
+    private fun readFile(path: String, limit: Int): ByteArray? {
         return runCatching {
-            val process = ProcessBuilder("su", "-c", "cat ${path.shellQuote()}")
+            val file = path.shellQuote()
+            val process = ProcessBuilder("su", "-c", "test -f $file && head -c ${limit + 1} $file")
                 .redirectErrorStream(false)
                 .start()
-            val bytes = ByteArrayOutputStream().use { output ->
-                process.inputStream.use { input -> input.copyTo(output) }
-                output.toByteArray()
-            }
+            val bytes = process.inputStream.use { it.readBytes() }
             val exitCode = process.waitFor()
-            if (exitCode == 0 && bytes.isNotEmpty()) bytes else null
+            bytes.takeIf { exitCode == 0 && it.size in 1..limit }
         }.onFailure { Log.e(TAG, "read failed path=$path", it) }.getOrNull()
     }
 
-    fun readImages(candidate: MelodyImageCandidate): Map<PodImageResource, ByteArray> =
-        mapOf(
+    fun readControl(candidate: MelodyImageCandidate): ControlArtwork? {
+        val images = mapOf(
             PodImageResource.BOX to candidate.boxPath,
             PodImageResource.LEFT to candidate.rightPath,
             PodImageResource.RIGHT to candidate.leftPath,
         ).mapNotNull { (slot, path) ->
             readMelodyImage(path)?.let { slot to it }
         }.toMap()
+        if (images.size != PodImageResource.entries.size) return null
+        val packageDir = candidate.imageDir.removeSuffix("/res/image")
+        fun readResource(relative: String, limit: Int): ByteArray? {
+            val path = "$packageDir/$relative"
+            if (!path.matches(melodyControlPathRegex)) return null
+            return readFile(path, limit)
+        }
+        val config = readResource("config.json", GestureArtwork.MAX_CONFIG_BYTES)?.let {
+            runCatching { JSONObject(it.toString(Charsets.UTF_8)) }.getOrNull()
+        }
+        val previews = GestureArtwork.readPreviews(config) { readResource(it, GestureArtwork.MAX_PREVIEW_BYTES) }
+        return ControlArtwork(images, previews)
+    }
 
     private fun String.shellQuote(): String = "'" + replace("'", "'\\''") + "'"
 }

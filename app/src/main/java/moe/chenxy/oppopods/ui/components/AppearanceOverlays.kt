@@ -41,6 +41,7 @@ internal fun AppearanceMultiDropdown(
     summary: String,
     items: List<DropdownItem>,
     enabled: Boolean = true,
+    onOpen: () -> Unit = {},
 ) {
     val expanded = remember { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
@@ -57,7 +58,10 @@ internal fun AppearanceMultiDropdown(
         insideMargin = AppearanceItemMargin,
         role = Role.DropdownList,
         enabled = enabled,
-        onClick = { expanded.value = true },
+        onClick = {
+            onOpen()
+            expanded.value = true
+        },
         endActions = {
             Row(Modifier.glassPopupAnchorValue(anchor), horizontalArrangement = Arrangement.End) {
                 DropdownArrowEndAction(actionColor = MiuixTheme.colorScheme.onSurfaceVariantActions)

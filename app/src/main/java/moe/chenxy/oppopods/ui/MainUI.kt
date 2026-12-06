@@ -1294,6 +1294,7 @@ fun MainUI(
                     address = connectedDeviceAddress.takeIf { connected } ?: route.address,
                     connected = connected,
                     capability = capabilities.gestures,
+                    earphone = device,
                     contentPadding = PaddingValues(
                         top = padding.calculateTopPadding() + 8.dp,
                         bottom = padding.calculateBottomPadding() + pageBottomContentPadding + 12.dp,

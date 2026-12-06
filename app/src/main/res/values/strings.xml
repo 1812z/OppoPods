@@ -114,7 +114,7 @@
     <string name="custom_image_left">Left earbud image</string>
     <string name="custom_image_right">Right earbud image</string>
     <string name="import_melody_images">Import artwork</string>
-    <string name="import_melody_images_summary">Import model images from HeyTap Headset</string>
+    <string name="import_melody_images_summary">Import earbud images and available gesture previews from HeyTap Headset</string>
     <string name="import_melody_images_hint">Please connect the earphones once in HeyTap Headset first.</string>
     <string name="import_melody_images_empty">No HeyTap Headset model images found.</string>
     <string name="import_melody_images_root_required">Please check ROOT permission.</string>
@@ -314,7 +314,7 @@
     <string name="earphone_hearing_tools">Hearing and fit</string>
     <string name="earphone_artwork_group">Earbud artwork</string>
     <string name="earphone_artwork_download">Download artwork</string>
-    <string name="earphone_artwork_download_summary">Download HeyMelody images and the model when available</string>
+    <string name="earphone_artwork_download_summary">Download HeyMelody images, gesture previews, and available models</string>
     <string name="earphone_artwork_waiting">Waiting for the download to start…</string>
     <string name="earphone_artwork_downloading">Downloading artwork…</string>
     <string name="earphone_artwork_unknown_model">The earbud model hasn’t been identified yet</string>

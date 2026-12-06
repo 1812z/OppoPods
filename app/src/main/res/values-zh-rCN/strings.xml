@@ -112,8 +112,8 @@
     <string name="custom_image_box">耳机盒图片</string>
     <string name="custom_image_left">左耳图片</string>
     <string name="custom_image_right">右耳图片</string>
-    <string name="import_melody_images">资源图片导入</string>
-    <string name="import_melody_images_summary">从欢律导入耳机型号图片</string>
+    <string name="import_melody_images">导入耳机资源</string>
+    <string name="import_melody_images_summary">从欢律导入耳机图片和可用的手势动画</string>
     <string name="import_melody_images_hint">请提前在欢律中连接一次耳机。</string>
     <string name="import_melody_images_empty">未找到欢律耳机型号图片。</string>
     <string name="import_melody_images_root_required">请检查 ROOT 权限。</string>
@@ -313,7 +313,7 @@
     <string name="earphone_hearing_tools">听感与佩戴</string>
     <string name="earphone_artwork_group">资源图片</string>
     <string name="earphone_artwork_download">资源图片下载</string>
-    <string name="earphone_artwork_download_summary">下载当前型号的欢律图片和可用模型</string>
+    <string name="earphone_artwork_download_summary">下载当前型号的欢律图片、手势动画和可用模型</string>
     <string name="earphone_artwork_waiting">正在等待下载开始…</string>
     <string name="earphone_artwork_downloading">正在下载耳机资源…</string>
     <string name="earphone_artwork_unknown_model">暂未识别到耳机型号</string>

@@ -38,6 +38,7 @@ data class EarphonePref(
     val lastConnectedAt: Long = System.currentTimeMillis(),
     val customBoxImage: Boolean = false,
     val modelArtwork: PodModelArtwork? = null,
+    val gesturePreviews: Map<String, String>? = null,
 ) {
     internal fun heroModelFile(productId: String?, color: Int?): File? =
         if (customBoxImage && hasImage(PodImageResource.BOX)) null else modelFile(productId, color)
@@ -93,6 +94,7 @@ object PodImagePrefs {
             leftImagePath = preferred.leftImagePath ?: group.firstNotNullOfOrNull { it.leftImagePath },
             rightImagePath = preferred.rightImagePath ?: group.firstNotNullOfOrNull { it.rightImagePath },
             modelArtwork = preferred.modelArtwork ?: group.firstNotNullOfOrNull { it.modelArtwork },
+            gesturePreviews = preferred.gesturePreviews ?: group.firstNotNullOfOrNull { it.gesturePreviews },
             lastConnectedAt = group.maxOf { it.lastConnectedAt },
         )
     }.sortedByDescending { it.lastConnectedAt }
@@ -176,6 +178,32 @@ object PodImagePrefs {
     }
 
     @Synchronized
+    internal fun saveControlArtwork(
+        context: Context,
+        prefs: SharedPreferences,
+        service: XposedService?,
+        address: String,
+        name: String,
+        artwork: ControlArtwork,
+        onlyMissing: Boolean = false,
+        requestedAt: Long? = null,
+    ): List<EarphonePref> {
+        if (requestedAt != null && clearedAt(prefs, address) >= requestedAt) return load(prefs)
+        val existing = find(prefs, address)
+        val previews = artwork.previews.takeUnless { onlyMissing && existing?.gesturePreviews != null }
+        return updateImages(
+            context, prefs, service, address, name,
+            customBoxImage = requestedAt == null,
+            gesturePreviews = previews,
+        ) { resource, file ->
+            val bytes = artwork.images[resource] ?: return@updateImages false
+            if (onlyMissing && existing?.hasImage(resource) == true) return@updateImages false
+            file.writeBytes(bytes)
+            true
+        }
+    }
+
+    @Synchronized
     internal fun saveModel(
         context: Context,
         prefs: SharedPreferences,
@@ -249,6 +277,7 @@ object PodImagePrefs {
         clearedImages: Set<PodImageResource> = emptySet(),
         customBoxImage: Boolean = false,
         clearModel: Boolean = false,
+        gesturePreviews: Map<String, ByteArray>? = null,
         write: (PodImageResource, File) -> Boolean,
     ): List<EarphonePref> {
         val current = load(prefs)
@@ -256,7 +285,7 @@ object PodImagePrefs {
         val existing = current.firstOrNull { it.address.equals(address, ignoreCase = true) }
         val dir = imageDir(context).canonicalFile
         var updated = existing ?: EarphonePref(address = address, name = name)
-        if (clearModel) updated = updated.copy(modelArtwork = null)
+        if (clearModel) updated = updated.copy(modelArtwork = null, gesturePreviews = null)
         val created = mutableListOf<File>()
         try {
             PodImageResource.entries.forEach { resource ->
@@ -268,6 +297,15 @@ object PodImagePrefs {
                 } else if (resource in clearedImages) {
                     updated = updated.withImagePath(resource, null, false)
                 }
+            }
+            if (gesturePreviews != null) {
+                val previews = gesturePreviews.mapValues { (_, bytes) ->
+                    val file = File.createTempFile("${address.safeFileName()}_gesture_", ".json", dir)
+                    created += file
+                    file.writeBytes(bytes)
+                    file.absolutePath
+                }
+                updated = updated.copy(gesturePreviews = previews)
             }
         } catch (error: Exception) {
             created.forEach { it.delete() }
@@ -284,6 +322,9 @@ object PodImagePrefs {
             deleteArtworkFile(oldPath, dir)
         }
         if (clearModel) deleteArtworkFile(existing?.modelArtwork?.path, dir)
+        if (clearModel || gesturePreviews != null) {
+            existing?.gesturePreviews?.values?.forEach { deleteArtworkFile(it, dir) }
+        }
         return saved
     }
 

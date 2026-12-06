@@ -144,9 +144,9 @@ internal fun EarphoneArtworkCard(
         targetName = name,
         saving = saving,
         onDismissRequest = { if (!busy) showImport = false },
-        onImport = { images ->
+        onImport = { artwork ->
             updateImages(
-                write = { PodImagePrefs.saveImageBytes(context, prefs, OppoPodsApp.xposedService, address, name, images) },
+                write = { PodImagePrefs.saveControlArtwork(context, prefs, OppoPodsApp.xposedService, address, name, artwork) },
                 onSuccess = { showImport = false },
             )
         },

@@ -153,12 +153,16 @@ internal object PodArtworkDownload {
         val prefs = prefs(context)
         if (!isAutoEnabled(context) || connectedAt <= PodImagePrefs.clearedAt(prefs, address)) return false
         val saved = PodImagePrefs.find(prefs, address)
-        return needsImages(saved) ||
+        return needsControlArtwork(context, productId, saved) ||
             (saved?.modelFile(productId, color) == null && canTryModel(context, productId, color ?: defaultColor(productId)))
     }
 
     private fun needsImages(saved: EarphonePref?): Boolean =
         PodImageResource.entries.any { saved?.hasImage(it) != true }
+
+    private fun needsControlArtwork(context: Context, productId: String, saved: EarphonePref?): Boolean =
+        needsImages(saved) || (saved?.gesturePreviews == null &&
+            DeviceModelRegistry.byProductId(context, productId)?.gestures?.rows?.isNotEmpty() == true)
 
     private fun defaultColor(productId: String): Int = when (productId.uppercase()) {
         "067410", "06C010" -> 3
@@ -197,20 +201,20 @@ internal object PodArtworkDownload {
 
         if (!stillRequested()) return@withContext null
         val saved = PodImagePrefs.find(prefs, address)
-        val shouldDownloadImages = manual || needsImages(saved)
+        val shouldDownloadControl = manual || needsControlArtwork(context, productId, saved)
         val reportedColor = preferredColor.takeIf { it in 0..15 }
         val modelDefault = defaultColor(productId)
         val colors = listOfNotNull(reportedColor, modelDefault, 1, 2, 3, 0, 4, 5, 6, 7).distinct()
         val temp = File.createTempFile("earphone-artwork-", ".zip", context.cacheDir)
         try {
             var downloadedColor: Int? = null
-            if (shouldDownloadImages) {
+            if (shouldDownloadControl) {
                 for (color in colors) {
                     if (!stillRequested()) return@withContext null
-                    val images = client.downloadImages(productId, color, temp) ?: continue
+                    val artwork = client.downloadControl(productId, color, temp) ?: continue
                     if (!stillRequested()) return@withContext null
-                    PodImagePrefs.saveImageBytes(
-                        context, prefs, OppoPodsApp.xposedService, address, name, images,
+                    PodImagePrefs.saveControlArtwork(
+                        context, prefs, OppoPodsApp.xposedService, address, name, artwork,
                         onlyMissing = !manual,
                         requestedAt = requestedAt,
                     )
@@ -236,7 +240,7 @@ internal object PodArtworkDownload {
             if (!stillRequested()) return@withContext null
             when {
                 downloadedColor != null || modelSaved -> Status.DONE
-                shouldDownloadImages -> Status.FAILED
+                shouldDownloadControl -> Status.FAILED
                 else -> null
             }
         } finally {

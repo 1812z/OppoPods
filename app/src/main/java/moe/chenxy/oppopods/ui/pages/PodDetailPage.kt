@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,7 +24,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -129,15 +133,16 @@ fun PodDetailPage(
                 )
             }
 
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxSize(),
-                contentPadding = PaddingValues(top = 12.dp),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 12.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                podControlItems(
+                PodControls(
                     connected = connected,
                     batteryParams = batteryParams,
                     wearStatus = wearStatus,
@@ -175,25 +180,31 @@ fun PodDetailPage(
         return
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = contentPadding,
+    val scrollState = rememberScrollState()
+    val topPaddingPx = with(LocalDensity.current) { contentPadding.calculateTopPadding().roundToPx() }
+    var artworkHeight by remember { mutableIntStateOf(0) }
+    val artworkVisible by remember(scrollState, topPaddingPx) {
+        derivedStateOf { scrollState.value < topPaddingPx + artworkHeight }
+    }
+
+    // Keep the artwork and its renderer composed when they scroll offscreen.
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(scrollState).padding(contentPadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        item {
-            EarphoneHeroArtwork(
-                boxImagePath = boxImagePath,
-                modelFile = modelFile,
-                description = podName,
-                isActive = artworkActive,
-                showStaticWhileLoading = false,
-                modifier = Modifier
-                    .fillMaxWidth(0.7f)
-                    .padding(vertical = 16.dp),
-            )
-        }
+        EarphoneHeroArtwork(
+            boxImagePath = boxImagePath,
+            modelFile = modelFile,
+            description = podName,
+            isActive = artworkActive && artworkVisible,
+            showStaticWhileLoading = false,
+            modifier = Modifier
+                .fillMaxWidth(0.7f)
+                .onSizeChanged { artworkHeight = it.height }
+                .padding(vertical = 16.dp),
+        )
 
-        podControlItems(
+        PodControls(
             connected = connected,
             batteryParams = batteryParams,
             wearStatus = wearStatus,
@@ -229,7 +240,8 @@ fun PodDetailPage(
     }
 }
 
-private fun LazyListScope.podControlItems(
+@Composable
+private fun PodControls(
     connected: Boolean,
     batteryParams: BatteryParams,
     wearStatus: WearStatus,
@@ -268,128 +280,120 @@ private fun LazyListScope.podControlItems(
         ConfigManager.SPATIAL_AUDIO_HEAD_TRACKING,
     )
 
-    item {
-        AppearanceCard(
-            modifier = Modifier.padding(horizontal = 12.dp)
-        ) {
-            if (connected) {
-                PodStatus(
-                    batteryParams = batteryParams,
-                    wearStatus = wearStatus,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.earphone_disconnected),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                )
-            }
-        }
-    }
-
-    item {
-        AppearanceCard(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp).alpha(if (connected) 1f else 0.55f)
-        ) {
-            AncSwitch(
-                enabled = connected,
-                ancStatus = ancMode,
-                onAncModeChange = onAncModeChange,
-                smartAncLevel = smartAncLevel,
-                adaptiveModeEnabled = adaptiveModeEnabled,
-                transparencyVocalEnhancement = transparencyVocalEnhancement,
-                onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange
+    AppearanceCard(
+        modifier = Modifier.padding(horizontal = 12.dp)
+    ) {
+        if (connected) {
+            PodStatus(
+                batteryParams = batteryParams,
+                wearStatus = wearStatus,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.earphone_disconnected),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
             )
         }
     }
 
-    item {
-        AppearanceCard(
-            modifier = Modifier.padding(horizontal = 12.dp)
-        ) {
-            if (gameModeSupported) {
-                SwitchPreference(
-                    title = stringResource(R.string.game_mode),
-                    summary = stringResource(R.string.game_mode_summary),
-                    enabled = connected,
-                    checked = gameMode,
-                    onCheckedChange = onGameModeChange
-                )
-            }
-            if (hiResSupported) {
-                val spatialOn = spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF
-                val blockedBySpatial = hiResMutexWithSpatialAudio && spatialOn && !hiResAudio
-                HiResSwitchPreference(
-                    title = stringResource(R.string.hi_res_audio),
-                    summary = stringResource(
-                        if (blockedBySpatial) R.string.hi_res_audio_mutex_summary else R.string.hi_res_audio_summary
-                    ),
-                    checked = hiResAudio,
-                    enabled = connected && !blockedBySpatial,
-                    onCheckedChange = onHiResChange
-                )
-            }
-            if (spatialAudioSupported) {
-                val spatialAudioOptions = listOf(
-                    stringResource(R.string.off),
-                    stringResource(R.string.spatial_audio_fixed),
-                    stringResource(R.string.spatial_audio_head_tracking),
-                )
-                AppearanceDropdown(
-                    title = stringResource(R.string.spatial_audio),
-                    summary = stringResource(R.string.spatial_audio_summary),
-                    enabled = connected,
-                    items = spatialAudioOptions,
-                    selectedIndex = spatialAudioValues.indexOf(spatialAudioMode).coerceAtLeast(0),
-                    onSelectedIndexChange = { onSpatialAudioModeChange(spatialAudioValues[it]) }
-                )
-            }
-            if (spatialSoundSupported) {
-                SwitchPreference(
-                    enabled = connected,
-                    title = stringResource(R.string.spatial_sound),
-                    summary = stringResource(if (spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF) R.string.enabled else R.string.off),
-                    checked = spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF,
-                    onCheckedChange = {
-                        onSpatialAudioModeChange(if (it) ConfigManager.SPATIAL_AUDIO_FIXED else ConfigManager.SPATIAL_AUDIO_OFF)
-                    }
-                )
-            }
-            if (equalizerVisible) {
-                BasicComponent(
-                    enabled = connected,
-                    title = stringResource(R.string.eq_preset_title),
-                    summary = stringResource(R.string.eq_preset_summary),
-                    onClick = onOpenEqualizer,
-                    endActions = { PreferenceArrowIcon() },
-                )
-            }
-            if (gesturesVisible) {
-                EarphoneFeatureLink(title = R.string.gesture_title, onOpen = onOpenGestures)
-            }
-            if (dualDeviceSupported) {
-                SwitchPreference(
-                    enabled = connected,
-                    title = stringResource(R.string.dual_device_connection),
-                    summary = stringResource(if (dualDeviceConnection) R.string.enabled else R.string.off),
-                    checked = dualDeviceConnection,
-                    onCheckedChange = onDualDeviceConnectionChange
-                )
-            }
-            if (onFindEarbudsChange != null) {
-                FindEarbudsPreference(connected, findEarbudsState, onFindEarbudsChange)
-            }
+    AppearanceCard(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp).alpha(if (connected) 1f else 0.55f)
+    ) {
+        AncSwitch(
+            enabled = connected,
+            ancStatus = ancMode,
+            onAncModeChange = onAncModeChange,
+            smartAncLevel = smartAncLevel,
+            adaptiveModeEnabled = adaptiveModeEnabled,
+            transparencyVocalEnhancement = transparencyVocalEnhancement,
+            onTransparencyVocalEnhancementChange = onTransparencyVocalEnhancementChange
+        )
+    }
+
+    AppearanceCard(
+        modifier = Modifier.padding(horizontal = 12.dp)
+    ) {
+        if (gameModeSupported) {
+            SwitchPreference(
+                title = stringResource(R.string.game_mode),
+                summary = stringResource(R.string.game_mode_summary),
+                enabled = connected,
+                checked = gameMode,
+                onCheckedChange = onGameModeChange
+            )
+        }
+        if (hiResSupported) {
+            val spatialOn = spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF
+            val blockedBySpatial = hiResMutexWithSpatialAudio && spatialOn && !hiResAudio
+            HiResSwitchPreference(
+                title = stringResource(R.string.hi_res_audio),
+                summary = stringResource(
+                    if (blockedBySpatial) R.string.hi_res_audio_mutex_summary else R.string.hi_res_audio_summary
+                ),
+                checked = hiResAudio,
+                enabled = connected && !blockedBySpatial,
+                onCheckedChange = onHiResChange
+            )
+        }
+        if (spatialAudioSupported) {
+            val spatialAudioOptions = listOf(
+                stringResource(R.string.off),
+                stringResource(R.string.spatial_audio_fixed),
+                stringResource(R.string.spatial_audio_head_tracking),
+            )
+            AppearanceDropdown(
+                title = stringResource(R.string.spatial_audio),
+                summary = stringResource(R.string.spatial_audio_summary),
+                enabled = connected,
+                items = spatialAudioOptions,
+                selectedIndex = spatialAudioValues.indexOf(spatialAudioMode).coerceAtLeast(0),
+                onSelectedIndexChange = { onSpatialAudioModeChange(spatialAudioValues[it]) }
+            )
+        }
+        if (spatialSoundSupported) {
+            SwitchPreference(
+                enabled = connected,
+                title = stringResource(R.string.spatial_sound),
+                summary = stringResource(if (spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF) R.string.enabled else R.string.off),
+                checked = spatialAudioMode != ConfigManager.SPATIAL_AUDIO_OFF,
+                onCheckedChange = {
+                    onSpatialAudioModeChange(if (it) ConfigManager.SPATIAL_AUDIO_FIXED else ConfigManager.SPATIAL_AUDIO_OFF)
+                }
+            )
+        }
+        if (equalizerVisible) {
+            BasicComponent(
+                enabled = connected,
+                title = stringResource(R.string.eq_preset_title),
+                summary = stringResource(R.string.eq_preset_summary),
+                onClick = onOpenEqualizer,
+                endActions = { PreferenceArrowIcon() },
+            )
+        }
+        if (gesturesVisible) {
+            EarphoneFeatureLink(title = R.string.gesture_title, onOpen = onOpenGestures)
+        }
+        if (dualDeviceSupported) {
+            SwitchPreference(
+                enabled = connected,
+                title = stringResource(R.string.dual_device_connection),
+                summary = stringResource(if (dualDeviceConnection) R.string.enabled else R.string.off),
+                checked = dualDeviceConnection,
+                onCheckedChange = onDualDeviceConnectionChange
+            )
+        }
+        if (onFindEarbudsChange != null) {
+            FindEarbudsPreference(connected, findEarbudsState, onFindEarbudsChange)
         }
     }
-    item {
-        AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-            EarphoneFeatureLink(R.string.earphone_more_features, enabled = connected, onOpen = onOpenMoreFeatures)
-        }
+
+    AppearanceCard(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+        EarphoneFeatureLink(R.string.earphone_more_features, enabled = connected, onOpen = onOpenMoreFeatures)
     }
-    item {
-        androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(bottomContentPadding))
-    }
+
+    androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(bottomContentPadding))
 }
 
 @Composable

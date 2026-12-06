@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 focusApi = "1.4"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.6"
 coreKtx = "1.19.1"
 androidx-activity-compose = "1.13.0"
@@ -9,8 +9,10 @@ composeBom = "2026.12.00"
 kotlinxSerializationJson = "1.13.0"
 libxposedApi = "102.0.0"
 libxposedService = "102.0.0"
-miuix = "0.9.5-rc03"
-filament = "1.81.0"
+miuix = "0.9.5-rc05"
+filament = "1.81.1"
+lottie = "6.7.1"
+jsr305 = "3.0.2"
 junit = "4.13.2"
 json = "20260814"
 
@@ -35,6 +37,8 @@ compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
+lottie-compose = { module = "com.airbnb.android:lottie-compose", version.ref = "lottie" }
+jsr305 = { module = "com.google.code.findbugs:jsr305", version.ref = "jsr305" }
 miuix = { group = "top.yukonga.miuix.kmp", name = "miuix-ui-android", version.ref = "miuix" }
 miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuix" }
 miuix-preference = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-android", version.ref = "miuix" }
