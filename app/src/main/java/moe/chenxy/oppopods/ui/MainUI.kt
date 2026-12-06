@@ -74,6 +74,7 @@ import moe.chenxy.oppopods.ui.pages.ConnectionPopupSettingsPage
 import moe.chenxy.oppopods.ui.popup.rememberConnectionPopupSettings
 import moe.chenxy.oppopods.ui.pages.A2dpParametersPage
 import moe.chenxy.oppopods.ui.pages.EqualizerPage
+import moe.chenxy.oppopods.ui.pages.GestureControlPage
 import moe.chenxy.oppopods.ui.pages.MoreEarphoneFeaturesPage
 import moe.chenxy.oppopods.ui.pages.RfcommDebugPage
 import moe.chenxy.oppopods.ui.pages.ThemeSettingsPage
@@ -133,6 +134,8 @@ sealed interface Screen : NavKey {
     data object LeAudio : Screen
     @Serializable
     data object Equalizer : Screen
+    @Serializable
+    data class GestureControl(val address: String) : Screen
     @Serializable
     data class MoreEarphoneFeatures(val address: String = "") : Screen
     @Serializable
@@ -962,6 +965,10 @@ fun MainUI(
                     displayCapabilities.customEqSupported,
                 dualDeviceSupported = displayCapabilities.dualDeviceSupported,
                 onOpenEqualizer = { backStack.openScreen(Screen.Main, Screen.Equalizer) },
+                gesturesVisible = displayCapabilities.gestures.rows.isNotEmpty(),
+                onOpenGestures = {
+                    detailDeviceAddress?.let { backStack.openScreen(Screen.Main, Screen.GestureControl(it)) }
+                },
                 onOpenMoreFeatures = {
                     if (connectedDeviceAddress.isNotBlank()) {
                         backStack.openScreen(Screen.Main, Screen.MoreEarphoneFeatures(connectedDeviceAddress))
@@ -1272,6 +1279,26 @@ fun MainUI(
                         contentPadding = padding,
                     )
                 }
+            }
+        }
+        entry<Screen.GestureControl> { route ->
+            val connected = hookConnected.value && earphoneAddresses.same(connectedDeviceAddress, route.address)
+            val device = visibleEarphones.firstOrNull { earphoneAddresses.same(it.address, route.address) }
+            val capabilities = detectDeviceCapabilities(
+                context = context,
+                deviceName = device?.name.orEmpty(),
+                productId = productId.value.takeIf { connected },
+            )
+            EarphoneSubpageScaffold(R.string.gesture_title, onBack = { backStack.closeScreen(route) }) { padding ->
+                GestureControlPage(
+                    address = connectedDeviceAddress.takeIf { connected } ?: route.address,
+                    connected = connected,
+                    capability = capabilities.gestures,
+                    contentPadding = PaddingValues(
+                        top = padding.calculateTopPadding() + 8.dp,
+                        bottom = padding.calculateBottomPadding() + pageBottomContentPadding + 12.dp,
+                    ),
+                )
             }
         }
         entry<Screen.Equalizer> {

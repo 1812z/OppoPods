@@ -88,6 +88,8 @@ fun PodDetailPage(
     equalizerVisible: Boolean = false,
     dualDeviceSupported: Boolean = false,
     onOpenEqualizer: () -> Unit = {},
+    gesturesVisible: Boolean = false,
+    onOpenGestures: () -> Unit = {},
     onOpenMoreFeatures: () -> Unit,
     boxImagePath: String? = null,
     modelFile: File? = null,
@@ -163,6 +165,8 @@ fun PodDetailPage(
                     equalizerVisible = equalizerVisible,
                     dualDeviceSupported = dualDeviceSupported,
                     onOpenEqualizer = onOpenEqualizer,
+                    gesturesVisible = gesturesVisible,
+                    onOpenGestures = onOpenGestures,
                     onOpenMoreFeatures = onOpenMoreFeatures,
                     bottomContentPadding = bottomContentPadding
                 )
@@ -217,6 +221,8 @@ fun PodDetailPage(
             equalizerVisible = equalizerVisible,
             dualDeviceSupported = dualDeviceSupported,
             onOpenEqualizer = onOpenEqualizer,
+            gesturesVisible = gesturesVisible,
+            onOpenGestures = onOpenGestures,
             onOpenMoreFeatures = onOpenMoreFeatures,
             bottomContentPadding = bottomContentPadding
         )
@@ -251,6 +257,8 @@ private fun LazyListScope.podControlItems(
     equalizerVisible: Boolean,
     dualDeviceSupported: Boolean,
     onOpenEqualizer: () -> Unit,
+    gesturesVisible: Boolean,
+    onOpenGestures: () -> Unit,
     onOpenMoreFeatures: () -> Unit,
     bottomContentPadding: Dp
 ) {
@@ -356,6 +364,9 @@ private fun LazyListScope.podControlItems(
                     onClick = onOpenEqualizer,
                     endActions = { PreferenceArrowIcon() },
                 )
+            }
+            if (gesturesVisible) {
+                EarphoneFeatureLink(title = R.string.gesture_title, onOpen = onOpenGestures)
             }
             if (dualDeviceSupported) {
                 SwitchPreference(

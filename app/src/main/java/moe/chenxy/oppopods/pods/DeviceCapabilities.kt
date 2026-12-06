@@ -21,6 +21,7 @@ data class DeviceCapabilities(
     val spatialHiResMutex: Boolean = false,
     val calibration: CalibrationCapability = CalibrationCapability(),
     val findEarbudsSupported: Boolean = false,
+    val gestures: GestureCapability = GestureCapability(),
 )
 
 @kotlinx.serialization.Serializable
@@ -78,5 +79,6 @@ fun detectDeviceCapabilities(
         spatialHiResMutex = detected?.spatialHiResMutex == true,
         calibration = detected?.calibration ?: CalibrationCapability(),
         findEarbudsSupported = detected?.findEarbudsSupported == true,
+        gestures = detected?.gestures ?: GestureCapability(),
     )
 }

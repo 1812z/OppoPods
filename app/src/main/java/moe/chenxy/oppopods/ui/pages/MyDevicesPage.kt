@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
@@ -96,7 +98,11 @@ internal fun MyDevicesPage(
             val connected = device.address.equals(connectedAddress, ignoreCase = true)
             val connecting = device.address.equals(connectingAddress, ignoreCase = true)
             val activeAudio = rememberActiveAudio(connectedAddress.takeIf { connected && hasPermission })
-            AppearanceCard(modifier = Modifier.fillMaxWidth()) {
+            AppearanceCard(
+                modifier = Modifier.fillMaxWidth(),
+                showIndication = true,
+                onClick = onOpenDevice.takeIf { connected },
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -105,7 +111,6 @@ internal fun MyDevicesPage(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 96.dp)
-                            .clickable(enabled = connected, role = Role.Button, onClick = onOpenDevice)
                             .alpha(if (connected) 1f else 0.55f)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -153,6 +158,7 @@ internal fun MyDevicesPage(
                         Box(
                             modifier = Modifier
                                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable(enabled = enabled, role = Role.Button) {
                                     if (connected) onDisconnect(device.address) else onConnect(device.address)
                                 }

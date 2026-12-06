@@ -24,6 +24,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.SolidColor
@@ -360,6 +366,7 @@ internal fun AppearanceTabs(
     modifier: Modifier = Modifier,
     height: Dp = GlassSegmentedTabRowDefaults.Height,
     inTopBar: Boolean = true,
+    enabled: Boolean = true,
 ) {
     val appearance = LocalAppearance.current
     val glass = appearance.interfaceGlass
@@ -383,13 +390,22 @@ internal fun AppearanceTabs(
     GlassSegmentedTabRow(
         tabs = tabs,
         selectedIndex = selectedIndex,
-        onSelect = onSelect,
+        onSelect = { if (enabled) onSelect(it) },
         backdrop = fallbackBackdrop,
         surfaceAlpha = 0f,
         height = height,
         shadow = null,
         trackColor = if (backdrop != null) Color.Transparent else GlassSegmentedTabRowDefaults.restingTrackColor(),
-        modifier = trackModifier,
+        modifier = if (enabled) trackModifier else trackModifier.alpha(0.5f)
+            .clearAndSetSemantics {
+                contentDescription = tabs.joinToString()
+                disabled()
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            },
     )
 }
 

@@ -362,6 +362,7 @@ object RfcommController {
                 }.getOrDefault(emptyList())
                 entries.firstOrNull()?.let(::deleteEqPreset)
             }
+            OppoPodsAction.ACTION_GESTURE_COMMAND -> handleGestureCommand(intent)
             OppoPodsAction.ACTION_FIND_EARBUDS_SET -> {
                 val address = intent.getStringExtra("address")
                 if (::mDevice.isInitialized && mDevice.address.equals(address, ignoreCase = true) &&
@@ -722,6 +723,7 @@ object RfcommController {
                 this.addAction(OppoPodsAction.ACTION_EQ_PRESET_DELETE)
                 this.addAction(OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET)
                 this.addAction(OppoPodsAction.ACTION_FIND_EARBUDS_SET)
+                this.addAction(OppoPodsAction.ACTION_GESTURE_COMMAND)
                 this.addAction(OppoPodsAction.ACTION_HI_RES_SET)
                 this.addAction(OppoPodsAction.ACTION_CYCLE_ANC)
                 this.addAction(OppoPodsAction.ACTION_CONFIG_CHANGED)
@@ -1003,6 +1005,15 @@ object RfcommController {
                             RfcommLog.d(mContext, "RFCOMM/RX", packet.toHexString(HexFormat.UpperCase))
                             finder.onPacket(packet)
                             engine.onPacket(packet)
+                            if (GestureProtocol.parse(packet) != null) {
+                                if (socket === activeSocket) {
+                                    sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_GESTURE_REPORT) {
+                                        putExtra("address", mDevice.address)
+                                        putExtra("packet", packet)
+                                    }
+                                }
+                                continue
+                            }
                             if (CalibrationProtocol.isCalibrationEvent(packet)) continue
                             // The existing parsers read the command and payload at fixed offsets.
                             val legacyPacket = if (packet[1].toInt() and 0x80 == 0) packet
@@ -1390,6 +1401,48 @@ object RfcommController {
             putExtra(OppoPodsAction.EXTRA_CALIBRATION_JSON, state?.let {
                 Json.encodeToString(CalibrationState.serializer(), it)
             })
+        }
+    }
+
+    private fun handleGestureCommand(intent: Intent) {
+        val activeSocket = socket ?: return
+        if (currentConnectionState() != "connected" || !::mDevice.isInitialized ||
+            !mDevice.address.equals(intent.getStringExtra("address"), ignoreCase = true)
+        ) return
+        val capability = currentCapabilities().gestures
+        if (capability.rows.isEmpty()) return
+        val side = intent.getIntExtra("side", 0)
+        val packets = when (intent.getStringExtra("command")) {
+            "query" -> buildList {
+                if (capability.rows.any { it.functions.isNotEmpty() }) add(GestureProtocol.queryFunctions())
+                if (capability.noiseModes.isNotEmpty()) {
+                    add(GestureProtocol.queryCycle(capability.cycleType(1)))
+                    if (!capability.sharedCycle) add(GestureProtocol.queryCycle(capability.cycleType(2)))
+                }
+            }
+            "function" -> {
+                val action = intent.getIntExtra("action", 0)
+                val isCall = intent.getBooleanExtra("call", false)
+                val function = intent.getIntExtra("function", -1)
+                val row = capability.rows.firstOrNull { it.action == action && it.isCall == isCall } ?: return
+                if (side !in 1..2 || function !in row.functions) return
+                listOf(GestureProtocol.setFunction(row, side, function), GestureProtocol.queryFunctions())
+            }
+            "cycle" -> {
+                val mask = intent.getIntExtra("mask", 0)
+                if (side !in 1..2 || !capability.supportsCycle(mask)) return
+                val type = capability.cycleType(side)
+                listOf(GestureProtocol.setCycle(type, mask), GestureProtocol.queryCycle(type))
+            }
+            else -> return
+        }
+        markAppUiActive()
+        val isWrite = intent.getStringExtra("command") != "query"
+        CoroutineScope(Dispatchers.IO).launch {
+            packets.forEachIndexed { index, packet ->
+                if (index > 0) delay(if (isWrite) 250L else 50L)
+                sendPacketSafe(packet, expectedSocket = activeSocket)
+            }
         }
     }
 

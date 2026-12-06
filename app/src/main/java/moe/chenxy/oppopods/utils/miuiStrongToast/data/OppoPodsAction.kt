@@ -29,6 +29,8 @@ object OppoPodsAction {
     const val ACTION_SPATIAL_AUDIO_SET = "chen.action.oppopods.spatial_audio_set"
     const val ACTION_PODS_SPATIAL_AUDIO_CHANGED = "chen.action.oppopods.pods_spatial_audio_changed"
     const val ACTION_EQ_PRESET_SET = "chen.action.oppopods.eq_preset_set"
+    const val ACTION_GESTURE_COMMAND = "chen.action.oppopods.gesture_command"
+    const val ACTION_PODS_GESTURE_REPORT = "chen.action.oppopods.gesture_report"
     const val ACTION_PODS_EQ_PRESET_CHANGED = "chen.action.oppopods.pods_eq_preset_changed"
     const val ACTION_EQ_PRESET_SAVE = "chen.action.oppopods.eq_preset_save"
     const val ACTION_EQ_PRESET_DELETE = "chen.action.oppopods.eq_preset_delete"
