@@ -284,13 +284,16 @@ object HeadsetStateDispatcher : HookContext() {
     }
 
     private fun publishAddressMappings(context: Context, addresses: EarphoneAddresses) {
-        val response = Intent(OppoPodsAction.ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE).apply {
-            setPackage(BuildConfig.APPLICATION_ID)
-            putStringArrayListExtra(OppoPodsAction.EXTRA_LE_AUDIO_ADDRESSES, ArrayList(addresses.encode()))
-            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
-        }
+        val entries = ArrayList(addresses.encode())
         val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true)
-        context.sendBroadcast(response, null, options.toBundle())
+        listOf(BuildConfig.APPLICATION_ID, "com.milink.service").forEach { targetPackage ->
+            val response = Intent(OppoPodsAction.ACTION_MODULE_BLUETOOTH_SERVICE_ALIVE).apply {
+                setPackage(targetPackage)
+                putStringArrayListExtra(OppoPodsAction.EXTRA_LE_AUDIO_ADDRESSES, entries)
+                addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            }
+            context.sendBroadcast(response, null, options.toBundle())
+        }
     }
 
     private fun readAddressMappings(context: Context): EarphoneAddresses {

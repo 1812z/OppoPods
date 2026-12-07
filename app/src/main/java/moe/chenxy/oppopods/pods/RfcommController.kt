@@ -1,6 +1,7 @@
 package moe.chenxy.oppopods.pods
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.StatusBarManager
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -13,6 +14,7 @@ import android.content.IntentFilter
 import android.media.MediaRoute2Info
 import android.media.MediaRouter2
 import android.media.RouteDiscoveryPreference
+import android.os.ResultReceiver
 import android.os.SystemClock
 import moe.chenxy.oppopods.hook.Log
 import kotlinx.coroutines.CoroutineScope
@@ -315,6 +317,9 @@ object RfcommController {
                 sendMiLinkStatus(OppoPodsAction.ACTION_PODS_SPATIAL_AUDIO_CHANGED) {
                     putExtra("mode", currentSpatialAudioMode)
                 }
+                if (::mDevice.isInitialized && currentConnectionState() == "connected") {
+                    broadcastFindEarbudsState(mDevice.address, findEarbudsController?.state ?: FindEarbudsState.IDLE)
+                }
                 queryStatus(immediateReconnect = true)
             }
             OppoPodsAction.ACTION_GAME_MODE_SET -> {
@@ -365,10 +370,19 @@ object RfcommController {
             OppoPodsAction.ACTION_GESTURE_COMMAND -> handleGestureCommand(intent)
             OppoPodsAction.ACTION_FIND_EARBUDS_SET -> {
                 val address = intent.getStringExtra("address")
-                if (::mDevice.isInitialized && mDevice.address.equals(address, ignoreCase = true) &&
+                val reply = intent.getParcelableExtra(
+                    OppoPodsAction.EXTRA_FIND_EARBUDS_RESULT_RECEIVER, ResultReceiver::class.java,
+                )
+                val controller = findEarbudsController?.takeIf {
+                    ::mDevice.isInitialized && mDevice.address.equals(address, ignoreCase = true) &&
                     currentConnectionState() == "connected" && currentCapabilities().findEarbudsSupported
-                ) {
-                    findEarbudsController?.setRinging(intent.getBooleanExtra("ring", false))
+                }
+                if (controller == null) {
+                    reply?.send(Activity.RESULT_CANCELED, null)
+                } else {
+                    controller.setRinging(intent.getBooleanExtra("ring", false)) { success ->
+                        reply?.send(if (success) Activity.RESULT_OK else Activity.RESULT_CANCELED, null)
+                    }
                 }
             }
             OppoPodsAction.ACTION_DUAL_DEVICE_CONNECTION_SET -> {
@@ -1388,11 +1402,13 @@ object RfcommController {
     }
 
     private fun broadcastFindEarbudsState(address: String, state: FindEarbudsState, failed: Boolean = false) {
-        sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_FIND_EARBUDS_STATE) {
+        val fill: Intent.() -> Unit = {
             putExtra("address", address)
             putExtra("state", state.name)
             putExtra("failed", failed)
         }
+        sendAppStatusBroadcast(OppoPodsAction.ACTION_PODS_FIND_EARBUDS_STATE, fill = fill)
+        sendMiLinkStatus(OppoPodsAction.ACTION_PODS_FIND_EARBUDS_STATE, fill)
     }
 
     private fun broadcastCalibrationState(state: CalibrationState?, address: String = mDevice.address) {

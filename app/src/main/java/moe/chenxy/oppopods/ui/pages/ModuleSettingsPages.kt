@@ -223,6 +223,7 @@ internal fun DeviceInterconnectionSettingsPage(
 ) {
     val milinkCardFeatureOptions = listOf(
         ConfigManager.MILINK_CARD_GAME_MODE to stringResource(R.string.game_mode),
+        ConfigManager.MILINK_CARD_FIND_EARBUDS to stringResource(R.string.find_earbuds),
         ConfigManager.MILINK_CARD_SPATIAL_AUDIO to stringResource(R.string.spatial_audio),
     )
     val milinkCardFeatureItems = milinkCardFeatureOptions.map { (value, text) ->
@@ -231,7 +232,15 @@ internal fun DeviceInterconnectionSettingsPage(
             selected = value in milinkCardFeatures.value,
             onClick = {
                 val selected = milinkCardFeatures.value
-                onMilinkCardFeaturesChange(if (value in selected) selected - value else selected + value)
+                val updated = when {
+                    value in selected -> selected - value
+                    value == ConfigManager.MILINK_CARD_GAME_MODE ->
+                        selected - ConfigManager.MILINK_CARD_FIND_EARBUDS + value
+                    value == ConfigManager.MILINK_CARD_FIND_EARBUDS ->
+                        selected - ConfigManager.MILINK_CARD_GAME_MODE + value
+                    else -> selected + value
+                }
+                onMilinkCardFeaturesChange(updated)
             },
         )
     }

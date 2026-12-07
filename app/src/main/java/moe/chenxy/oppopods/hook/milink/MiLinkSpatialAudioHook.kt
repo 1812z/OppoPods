@@ -34,13 +34,7 @@ internal class MiLinkSpatialAudioHook(private val hook: MiLinkServiceHook) {
         hook.hookHeadsetInfoNoArg("component10") { hook.miLinkAudioEffectState(it) }
     }
 
-    fun hookCardVisibility() {
-        val detailClass = listOf(
-            "com.miui.circulateplus.world.headset.HeadSetsDetail",
-            "com.miui.circulate.world.headset.HeadSetsDetail",
-            "com.miui.circulate.world.detail.HeadSetsDetail",
-        ).firstNotNullOfOrNull { runCatching { hook.findClass(it) }.getOrNull() } ?: return
-
+    fun hookCardVisibility(detailClass: Class<*>) {
         detailRefresh = findVoidMethod(detailClass, "a0")
         detailRefresh?.let { refresh ->
             runCatching {
@@ -72,7 +66,7 @@ internal class MiLinkSpatialAudioHook(private val hook: MiLinkServiceHook) {
         }
     }
 
-    fun refreshCardVisibility(address: String? = null) {
+    fun refreshOpenDetail(address: String? = null) {
         val detail = openDetail?.get() ?: return
         detail.post {
             if (!detail.isAttachedToWindow) return@post

@@ -36,6 +36,7 @@ object OppoPodsAction {
     const val ACTION_EQ_PRESET_DELETE = "chen.action.oppopods.eq_preset_delete"
     const val ACTION_PODS_SMART_ANC_LEVEL_CHANGED = "chen.action.oppopods.pods_smart_anc_level_changed"
     const val ACTION_FIND_EARBUDS_SET = "chen.action.oppopods.find_earbuds_set"
+    const val EXTRA_FIND_EARBUDS_RESULT_RECEIVER = "find_earbuds_result_receiver"
     const val ACTION_PODS_FIND_EARBUDS_STATE = "chen.action.oppopods.pods_find_earbuds_state"
     const val ACTION_DUAL_DEVICE_CONNECTION_SET = "chen.action.oppopods.dual_device_connection_set"
     const val ACTION_PODS_DUAL_DEVICE_CONNECTION_CHANGED = "chen.action.oppopods.pods_dual_device_connection_changed"

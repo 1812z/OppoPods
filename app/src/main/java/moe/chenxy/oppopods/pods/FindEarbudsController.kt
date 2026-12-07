@@ -32,15 +32,23 @@ internal class FindEarbudsController(
     @Volatile var state = FindEarbudsState.IDLE
         private set
 
-    fun setRinging(ring: Boolean) {
+    fun setRinging(ring: Boolean, onComplete: ((Boolean) -> Unit)? = null) {
         scope.launch {
-            if (!commandLock.tryLock()) return@launch
-            try {
+            if (!ring && onComplete != null) {
+                // The card can be dismissed while its start command is still awaiting an acknowledgement.
+                commandLock.lock()
+            } else if (!commandLock.tryLock()) {
+                onComplete?.invoke(false)
+                return@launch
+            }
+            val reachedRequestedState = try {
                 if (ring && state == FindEarbudsState.IDLE) start()
                 if (!ring && state == FindEarbudsState.RINGING) stop()
+                if (ring) state == FindEarbudsState.RINGING else state == FindEarbudsState.IDLE
             } finally {
                 commandLock.unlock()
             }
+            onComplete?.invoke(reachedRequestedState)
         }
     }
 
