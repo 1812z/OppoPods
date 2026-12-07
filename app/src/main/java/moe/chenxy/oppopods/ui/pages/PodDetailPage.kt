@@ -373,7 +373,7 @@ private fun PodControls(
             )
         }
         if (gesturesVisible) {
-            EarphoneFeatureLink(title = R.string.gesture_title, onOpen = onOpenGestures)
+            EarphoneFeatureLink(title = R.string.gesture_title, enabled = connected, onOpen = onOpenGestures)
         }
         if (dualDeviceSupported) {
             SwitchPreference(
