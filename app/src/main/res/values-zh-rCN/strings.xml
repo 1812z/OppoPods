@@ -189,6 +189,9 @@
     <string name="island_show_timing_wearing">佩戴时</string>
     <string name="island_show_timing_removed">摘下时</string>
     <string name="island_show_timing_in_case">放回盒中时</string>
+    <string name="island_expandable">岛可展开</string>
+    <string name="island_expandable_summary">展开为焦点通知样式，显示耳机盒头像与三档电量进度</string>
+    <string name="island_expanded_title">已连接</string>
     <string name="fake_device_id">伪装耳机型号</string>
     <string name="fake_device_id_summary">留空时默认使用 01010607</string>
     <string name="notification_btn_disconnect">断开连接</string>

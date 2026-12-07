@@ -217,6 +217,7 @@ fun MainUI(
     val forceHeadsetIcon = remember { mutableStateOf(appConfig.forceHeadsetIcon) }
     val leAudioConfig = remember { mutableStateOf(appConfig.leAudio) }
     val islandShowTimings = remember { mutableStateOf(appConfig.islandShowTimings) }
+    val islandExpandable = remember { mutableStateOf(appConfig.islandExpandable) }
     val spatialAudioMode = remember { mutableStateOf(prefs.getInt("spatial_audio_mode", ConfigManager.SPATIAL_AUDIO_OFF)) }
     val eqPreset = remember { mutableStateOf(-1) }
     val eqDevicePresets = remember { mutableStateOf<List<EqDevicePreset>>(emptyList()) }
@@ -1099,6 +1100,13 @@ fun MainUI(
                     islandShowTimings.value = it
                     ConfigManager.updateIslandShowTimings(prefs, xposedService, it)
                     broadcastConfigChanged(context, "com.android.bluetooth")
+                },
+                islandExpandable = islandExpandable,
+                onIslandExpandableChange = {
+                    islandExpandable.value = it
+                    ConfigManager.updateIslandExpandable(prefs, xposedService, it)
+                    broadcastConfigChanged(context, "com.android.bluetooth")
+                    broadcastConfigChanged(context, "com.xiaomi.bluetooth")
                 },
                 onBack = { backStack.closeScreen(Screen.SuperIslandSettings) },
             )

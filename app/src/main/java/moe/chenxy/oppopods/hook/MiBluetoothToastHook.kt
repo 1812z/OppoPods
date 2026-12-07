@@ -264,7 +264,13 @@ object MiBluetoothToastHook : HookContext() {
                                 when (ConfigManager.islandMode()) {
                                     ConfigManager.ISLAND_MODE_MODULE -> {
                                         val address = p1.getStringExtra("address").orEmpty()
-                                        FocusIslandUtil.showBatteryIsland(context, prefs, batteryParams, address)
+                                        FocusIslandUtil.showBatteryIsland(
+                                            context = context,
+                                            prefs = prefs,
+                                            batteryParams = batteryParams,
+                                            address = address,
+                                            deviceName = p1.getStringExtra("device_name"),
+                                        )
                                     }
                                     ConfigManager.ISLAND_MODE_OFFICIAL -> {
                                         MiuiStrongToastUtil.showOfficialConnectToast(context, batteryParams)

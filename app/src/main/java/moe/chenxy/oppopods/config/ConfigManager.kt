@@ -13,6 +13,7 @@ data class AppConfig(
     val logLevel: Int = ConfigManager.LOG_LEVEL_BASIC,
     val islandMode: Int = ConfigManager.ISLAND_MODE_OFFICIAL,
     val islandShowTimings: Set<Int> = emptySet(),
+    val islandExpandable: Boolean = false,
     val notificationClickAction: Int = ConfigManager.NOTIFICATION_CLICK_MODULE_POPUP,
     val moreClickAction: Int = ConfigManager.MORE_CLICK_MODULE,
     val milinkCardFeatures: Set<Int> = ConfigManager.DEFAULT_MILINK_CARD_FEATURES,
@@ -32,6 +33,7 @@ object ConfigManager {
     const val PREF_KEY_LOG_LEVEL = "log_level"
     const val PREF_KEY_ISLAND_MODE = "island_mode"
     const val PREF_KEY_ISLAND_SHOW_TIMINGS = "island_show_timings"
+    const val PREF_KEY_ISLAND_EXPANDABLE = "island_expandable"
     const val PREF_KEY_NOTIFICATION_CLICK_ACTION = "notification_click_action"
     const val PREF_KEY_MORE_CLICK_ACTION = "more_click_action"
     const val PREF_KEY_MILINK_CARD_FEATURES = "milink_card_features"
@@ -96,6 +98,8 @@ object ConfigManager {
 
     fun islandShowTimings(): Set<Int> = current().islandShowTimings.normalizedIslandShowTimings()
 
+    fun islandExpandable(): Boolean = current().islandExpandable
+
     fun notificationClickAction(): Int = current().notificationClickAction.coerceIn(NOTIFICATION_CLICK_MODULE_POPUP, NOTIFICATION_CLICK_HEYTAP)
 
     fun moreClickAction(): Int = current().moreClickAction.coerceIn(MORE_CLICK_HEYTAP, MORE_CLICK_MODULE)
@@ -133,6 +137,10 @@ object ConfigManager {
     fun updateIslandShowTimings(prefs: SharedPreferences, service: XposedService?, timings: Set<Int>) {
         val config = current().copy(islandShowTimings = timings.normalizedIslandShowTimings())
         save(prefs, service, config)
+    }
+
+    fun updateIslandExpandable(prefs: SharedPreferences, service: XposedService?, enabled: Boolean) {
+        save(prefs, service, current().copy(islandExpandable = enabled))
     }
 
     fun updateNotificationClickAction(prefs: SharedPreferences, service: XposedService?, action: Int) {
@@ -200,6 +208,7 @@ object ConfigManager {
             .putInt(PREF_KEY_LOG_LEVEL, config.logLevel)
             .putInt(PREF_KEY_ISLAND_MODE, config.islandMode)
             .putStringSet(PREF_KEY_ISLAND_SHOW_TIMINGS, remoteStringSet(config.islandShowTimings))
+            .putBoolean(PREF_KEY_ISLAND_EXPANDABLE, config.islandExpandable)
             .putInt(PREF_KEY_NOTIFICATION_CLICK_ACTION, config.notificationClickAction)
             .putInt(PREF_KEY_MORE_CLICK_ACTION, config.moreClickAction)
             .putStringSet(PREF_KEY_MILINK_CARD_FEATURES, remoteStringSet(config.milinkCardFeatures))
@@ -218,6 +227,8 @@ object ConfigManager {
         val directLogLevel = prefs.getInt(PREF_KEY_LOG_LEVEL, Int.MIN_VALUE)
         val directIslandMode = prefs.getInt(PREF_KEY_ISLAND_MODE, Int.MIN_VALUE)
         val directIslandShowTimings = prefs.getStringSet(PREF_KEY_ISLAND_SHOW_TIMINGS, null)?.mapNotNull { it.toIntOrNull() }?.toSet()
+        val directIslandExpandable = prefs.takeIf { it.contains(PREF_KEY_ISLAND_EXPANDABLE) }
+            ?.getBoolean(PREF_KEY_ISLAND_EXPANDABLE, false)
         val directNotificationClickAction = prefs.getInt(PREF_KEY_NOTIFICATION_CLICK_ACTION, Int.MIN_VALUE)
         val directMoreClickAction = prefs.getInt(PREF_KEY_MORE_CLICK_ACTION, Int.MIN_VALUE)
         val directMilinkCardFeatures = prefs.getStringSet(PREF_KEY_MILINK_CARD_FEATURES, null)
@@ -243,6 +254,7 @@ object ConfigManager {
                 logLevel = directLogLevel.takeIf { it != Int.MIN_VALUE } ?: config.logLevel,
                 islandMode = directIslandMode.takeIf { it != Int.MIN_VALUE } ?: config.islandMode,
                 islandShowTimings = directIslandShowTimings ?: config.islandShowTimings,
+                islandExpandable = directIslandExpandable ?: config.islandExpandable,
                 notificationClickAction = directNotificationClickAction.takeIf { it != Int.MIN_VALUE } ?: config.notificationClickAction,
                 moreClickAction = directMoreClickAction.takeIf { it != Int.MIN_VALUE } ?: migratedMoreClickAction,
                 milinkCardFeatures = directMilinkCardFeatures ?: config.milinkCardFeatures,
@@ -257,6 +269,7 @@ object ConfigManager {
             logLevel = directLogLevel.takeIf { it != Int.MIN_VALUE } ?: config.logLevel,
             islandMode = directIslandMode.takeIf { it != Int.MIN_VALUE } ?: config.islandMode,
             islandShowTimings = directIslandShowTimings ?: config.islandShowTimings,
+                islandExpandable = directIslandExpandable ?: config.islandExpandable,
             notificationClickAction = directNotificationClickAction.takeIf { it != Int.MIN_VALUE } ?: config.notificationClickAction,
             moreClickAction = directMoreClickAction.takeIf { it != Int.MIN_VALUE } ?: migratedMoreClickAction,
             milinkCardFeatures = directMilinkCardFeatures ?: config.milinkCardFeatures,
@@ -326,6 +339,9 @@ object ConfigManager {
             }
             if (oldConfig.islandShowTimings != newConfig.islandShowTimings) {
                 add("islandShowTimings=${oldConfig.islandShowTimings}->${newConfig.islandShowTimings}")
+            }
+            if (oldConfig.islandExpandable != newConfig.islandExpandable) {
+                add("islandExpandable=${oldConfig.islandExpandable}->${newConfig.islandExpandable}")
             }
             if (oldConfig.notificationClickAction != newConfig.notificationClickAction) {
                 add("notificationClickAction=${oldConfig.notificationClickAction}->${newConfig.notificationClickAction}")

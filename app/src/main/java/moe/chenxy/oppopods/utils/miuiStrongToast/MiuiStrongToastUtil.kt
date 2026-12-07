@@ -110,6 +110,8 @@ object MiuiStrongToastUtil {
         val intent = Intent("chen.action.oppopods.sendstrongtoast")
         intent.putExtra("batteryParams", batteryParams)
         intent.putExtra("address", device?.address.orEmpty())
+        // 展开态标题下要显示耳机名称，名称在应用进程更好取，随广播一起带过去
+        intent.putExtra("device_name", runCatching { device?.alias ?: device?.name }.getOrNull().orEmpty())
         intent.`package` = "com.xiaomi.bluetooth"
         context.sendBroadcast(intent)
     }

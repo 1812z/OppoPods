@@ -190,6 +190,9 @@
     <string name="island_show_timing_wearing">When wearing</string>
     <string name="island_show_timing_removed">When removed</string>
     <string name="island_show_timing_in_case">When put in case</string>
+    <string name="island_expandable">Expandable island</string>
+    <string name="island_expandable_summary">Expand into the focus notification card with case avatar and three battery progress rings</string>
+    <string name="island_expanded_title">Connected</string>
     <string name="fake_device_id">Fake earphone model</string>
     <string name="fake_device_id_summary">Empty value falls back to 01010607.</string>
     <string name="notification_btn_disconnect">Disconnect</string>

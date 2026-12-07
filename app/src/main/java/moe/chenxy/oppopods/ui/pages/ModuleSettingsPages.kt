@@ -164,6 +164,8 @@ internal fun SuperIslandSettingsPage(
     onIslandModeChange: (Int) -> Unit,
     islandShowTimings: MutableState<Set<Int>>,
     onIslandShowTimingsChange: (Set<Int>) -> Unit,
+    islandExpandable: MutableState<Boolean>,
+    onIslandExpandableChange: (Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     val islandModeValues = listOf(ConfigManager.ISLAND_MODE_NONE, ConfigManager.ISLAND_MODE_OFFICIAL, ConfigManager.ISLAND_MODE_MODULE)
@@ -206,6 +208,12 @@ internal fun SuperIslandSettingsPage(
                         title = stringResource(R.string.island_show_timing),
                         summary = stringResource(R.string.island_show_timing_summary),
                         items = islandShowTimingItems,
+                    )
+                    SwitchPreference(
+                        title = stringResource(R.string.island_expandable),
+                        summary = stringResource(R.string.island_expandable_summary),
+                        checked = islandExpandable.value,
+                        onCheckedChange = onIslandExpandableChange,
                     )
                 }
             }
