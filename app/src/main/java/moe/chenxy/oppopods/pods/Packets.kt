@@ -508,7 +508,7 @@ object Enums {
  * Parser for OPPO earphone battery response packets.
  *
  * Response packet format: AA + TotalLen + 0000 + Cmd(0x8106 = 06 81) + Seq + PayLen + Payload
- * Payload consists of pairs: [Index(1B), RawValue(1B)]
+ * Payload: [Status(1B), Count(1B)] followed by Count [Index(1B), RawValue(1B)] pairs.
  *   Index: 1=Left, 2=Right, 3=Case
  *   RawValue: battery = value & 0x7F, charging = (value & 0x80) != 0
  */
@@ -544,14 +544,18 @@ object BatteryParser {
         val payLen = (data[7].toInt() and 0xFF) or ((data[8].toInt() and 0xFF) shl 8)
         val payloadStart = 9
 
-        if (data.size < payloadStart + payLen) return null
+        if (payLen < 2 || data.size < payloadStart + payLen) return null
+        if (data[payloadStart] != 0.toByte()) return null
+
+        val count = data[payloadStart + 1].toInt() and 0xFF
+        if (payLen < 2 + count * 2) return null
 
         var left: BatteryInfo? = null
         var right: BatteryInfo? = null
         var case: BatteryInfo? = null
 
-        var i = payloadStart
-        while (i + 1 < payloadStart + payLen) {
+        for (entry in 0 until count) {
+            val i = payloadStart + 2 + entry * 2
             val index = data[i].toInt() and 0xFF
             val rawValue = data[i + 1].toInt() and 0xFF
             val level = rawValue and 0x7F
@@ -563,7 +567,6 @@ object BatteryParser {
                 BatteryComponent.RIGHT -> right = info
                 BatteryComponent.CASE -> case = info
             }
-            i += 2
         }
 
         return BatteryResult(left, right, case)
