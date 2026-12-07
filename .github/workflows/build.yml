@@ -1,11 +1,6 @@
 name: Build Release APK
 
 on:
-  push:
-    tags: [ "v*" ]
-    branches: [ "master", "main" ]
-  pull_request:
-    branches: [ "master", "main" ]
   workflow_dispatch:
 
 jobs:
